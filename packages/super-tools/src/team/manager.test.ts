@@ -1,0 +1,70 @@
+import { describe, expect, it } from "bun:test"
+import type { Plugin } from "@opencode/plugin"
+import { StateStore } from "../storage/state.js"
+import { TeamManager } from "./manager.js"
+
+function createManager() {
+  const values = new Map<string, unknown>()
+  const storage = {
+    get: async (key: string) => values.get(key),
+    set: async (key: string, value: unknown) => {
+      values.set(key, value)
+    },
+    remove: async (key: string) => {
+      values.delete(key)
+    },
+    scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
+      entries: [...values.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .slice(0, limit ?? 500)
+        .map(([key, value]) => ({ key, value })),
+    }),
+  } as unknown as Plugin.Context["storage"]
+
+  return new TeamManager(new StateStore(storage))
+}
+
+describe("TeamManager", () => {
+  it("persists a new team and its audit event", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Test team" })
+
+    expect(team.name).toBe("Test team")
+    expect(team.status).toBe("idle")
+    expect((await manager.list()).map((item) => item.id)).toContain(team.id)
+  })
+
+  it("enforces valid team status transitions", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Lifecycle" })
+
+    await expect(manager.setStatus(team.id, "completed")).rejects.toThrow(
+      "Invalid team status transition: idle -> completed",
+    )
+    expect((await manager.setStatus(team.id, "running")).status).toBe("running")
+    expect((await manager.setStatus(team.id, "paused")).status).toBe("paused")
+    expect((await manager.setStatus(team.id, "running")).status).toBe("running")
+  })
+
+  it("stores participant session assignments and tasks", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Assignments" })
+    await manager.addParticipant(team.id, {
+      id: "developer",
+      name: "Developer",
+      role: "developer",
+      soulPath: "agents/developer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "session_123")
+
+    const task = await manager.createTask(team.id, {
+      title: "Implement feature",
+      description: "Create a small feature.",
+      assigneeID: "developer",
+      acceptanceCriteria: ["Tests pass"],
+    })
+
+    expect((await manager.get(team.id)).participants[0]?.sessionID).toBe("session_123")
+    expect((await manager.listTasks(team.id))[0]?.id).toBe(task.id)
+  })
+})

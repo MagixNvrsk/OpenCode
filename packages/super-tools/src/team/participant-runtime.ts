@@ -52,6 +52,46 @@ export class ParticipantRuntime {
     return created.id
   }
 
+  async executeTask(input: {
+    teamID: string
+    taskID: string
+    sourceSessionID?: string
+    instructions: string
+  }): Promise<{ sessionID: string; taskID: string }> {
+    const task = await this.teams.getTask(input.teamID, input.taskID)
+    if (!task.assigneeID) throw new Error("Task must have an assignee before execution")
+    const sessionID = await this.openSession({
+      teamID: input.teamID,
+      participantID: task.assigneeID,
+      sourceSessionID: input.sourceSessionID,
+    })
+    await this.teams.startTask(input.teamID, input.taskID)
+    const assignment = [
+      `Task: ${task.title}`,
+      task.description,
+      task.acceptanceCriteria.length
+        ? `Acceptance criteria:\n${task.acceptanceCriteria.map((item) => `- ${item}`).join("\n")}`
+        : "",
+    ].filter(Boolean).join("\n\n")
+    try {
+      await this.sendTask({
+        teamID: input.teamID,
+        participantID: task.assigneeID,
+        sourceSessionID: input.sourceSessionID,
+        instructions: input.instructions,
+        task: assignment,
+      })
+      return { sessionID, taskID: task.id }
+    } catch (error) {
+      await this.teams.failTask(
+        input.teamID,
+        task.id,
+        error instanceof Error ? error.message : String(error),
+      )
+      throw error
+    }
+  }
+
   async sendTask(input: {
     teamID: string
     participantID: string

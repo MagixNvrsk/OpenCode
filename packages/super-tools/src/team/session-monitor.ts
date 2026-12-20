@@ -1,16 +1,24 @@
 import type { Plugin } from "@opencode/plugin"
+import { parseReviewerDecision } from "./reviewer-decision.js"
+import type { ParticipantRuntime } from "./participant-runtime.js"
 import type { TeamManager } from "./manager.js"
 
+type ExecutionMode =
+  | { kind: "task"; teamID: string; taskID: string }
+  | { kind: "review"; teamID: string; taskID: string; reviewerID: string }
+
 /**
- * Collects assistant text from OpenCode's durable session events and attaches
- * the completed output to the running task assigned to that participant.
+ * Collects assistant text from OpenCode session events and drives the
+ * Developer → Reviewer → Developer revision loop.
  */
 export function monitorParticipantSessions(
   context: Pick<Plugin.Context, "event">,
   teams: TeamManager,
+  participants: ParticipantRuntime,
 ): () => void {
   const controller = new AbortController()
   const buffers = new Map<string, Map<string, { created: number; text: string }>>()
+  const modes = new Map<string, ExecutionMode>()
 
   void (async () => {
     try {
@@ -27,16 +35,32 @@ export function monitorParticipantSessions(
         if (controller.signal.aborted) break
 
         if (event.type === "session.execution.started") {
-          const active = await teams.findRunningTaskBySession(event.data.sessionID)
-          if (active) buffers.set(event.data.sessionID, new Map())
-          else buffers.delete(event.data.sessionID)
+          const sessionID = event.data.sessionID
+          const active = await teams.findRunningTaskBySession(sessionID)
+          if (active) {
+            modes.set(sessionID, { kind: "task", teamID: active.teamID, taskID: active.task.id })
+            buffers.set(sessionID, new Map())
+            continue
+          }
+          const review = await teams.findReviewTaskBySession(sessionID)
+          if (review) {
+            modes.set(sessionID, {
+              kind: "review",
+              teamID: review.teamID,
+              taskID: review.task.id,
+              reviewerID: review.reviewerID,
+            })
+            buffers.set(sessionID, new Map())
+          } else {
+            modes.delete(sessionID)
+            buffers.delete(sessionID)
+          }
           continue
         }
 
         if (event.type === "session.message.content.updated") {
           if (!buffers.has(event.data.sessionID)) continue
-          const content = event.data.content
-          const text = content
+          const text = event.data.content
             .filter((part) => part.type === "text")
             .map((part) => part.text)
             .join("")
@@ -47,8 +71,8 @@ export function monitorParticipantSessions(
         }
 
         const sessionID = event.data.sessionID
-        const running = await teams.findRunningTaskBySession(sessionID)
-        if (!running) {
+        const mode = modes.get(sessionID)
+        if (!mode) {
           buffers.delete(sessionID)
           continue
         }
@@ -59,21 +83,95 @@ export function monitorParticipantSessions(
             .map((item) => item.text.trim())
             .filter(Boolean)
             .join("\n\n")
-          if (result) {
-            await teams.submitTaskResult(running.teamID, running.task.id, result)
-          } else {
-            await teams.failTask(running.teamID, running.task.id, "Session completed without an assistant text result")
-          }
           buffers.delete(sessionID)
+          modes.delete(sessionID)
+
+          if (mode.kind === "task") {
+            if (!result) {
+              await teams.failTask(mode.teamID, mode.taskID, "Session completed without an assistant text result")
+              continue
+            }
+            await teams.submitTaskResult(mode.teamID, mode.taskID, result)
+            const team = await teams.get(mode.teamID)
+            const task = await teams.getTask(mode.teamID, mode.taskID)
+            const developer = team.participants.find((item) => item.id === task.assigneeID)
+            void participants.executeReview({
+              teamID: mode.teamID,
+              taskID: mode.taskID,
+              ...(developer?.sessionID ? { sourceSessionID: developer.sessionID } : {}),
+            }).catch(async (error) => {
+              await teams.recordEvent(mode.teamID, "task.review_start_failed", {
+                taskID: mode.taskID,
+                error: error instanceof Error ? error.message : String(error),
+              }, mode.taskID)
+            })
+            continue
+          }
+
+          if (!result) {
+            await teams.recordEvent(mode.teamID, "task.review_result_missing", {
+              taskID: mode.taskID,
+              reviewerID: mode.reviewerID,
+            }, mode.taskID)
+            continue
+          }
+
+          try {
+            const decision = parseReviewerDecision(result)
+            const reviewed = await teams.reviewTask(mode.teamID, mode.taskID, {
+              reviewerID: mode.reviewerID,
+              approved: decision.approved,
+              feedback: decision.feedback,
+            })
+            if (!decision.approved) {
+              const team = await teams.get(mode.teamID)
+              if (reviewed.attempts >= team.iterationLimit) {
+                await teams.blockTask(
+                  mode.teamID,
+                  mode.taskID,
+                  `Iteration limit reached after reviewer rejection: ${decision.feedback}`,
+                )
+                continue
+              }
+              const task = await teams.getTask(mode.teamID, mode.taskID)
+              const developer = team.participants.find((item) => item.id === task.assigneeID)
+              void participants.executeTask({
+                teamID: mode.teamID,
+                taskID: mode.taskID,
+                ...(developer?.sessionID ? { sourceSessionID: developer.sessionID } : {}),
+              }).catch(async (error) => {
+                await teams.recordEvent(mode.teamID, "task.revision_start_failed", {
+                  taskID: mode.taskID,
+                  error: error instanceof Error ? error.message : String(error),
+                }, mode.taskID)
+              })
+            }
+          } catch (error) {
+            await teams.recordEvent(mode.teamID, "task.review_parse_failed", {
+              taskID: mode.taskID,
+              reviewerID: mode.reviewerID,
+              error: error instanceof Error ? error.message : String(error),
+            }, mode.taskID)
+          }
           continue
         }
 
-        if (event.type === "session.execution.failed") {
-          await teams.failTask(running.teamID, running.task.id, event.data.error.message)
-        } else {
-          await teams.failTask(running.teamID, running.task.id, "Participant session was interrupted")
-        }
         buffers.delete(sessionID)
+        modes.delete(sessionID)
+        if (mode.kind === "task") {
+          const message = event.type === "session.execution.failed"
+            ? event.data.error.message
+            : "Participant session was interrupted"
+          await teams.failTask(mode.teamID, mode.taskID, message)
+        } else {
+          await teams.recordEvent(mode.teamID, "task.review_execution_failed", {
+            taskID: mode.taskID,
+            reviewerID: mode.reviewerID,
+            error: event.type === "session.execution.failed"
+              ? event.data.error.message
+              : "Reviewer session was interrupted",
+          }, mode.taskID)
+        }
       }
     } catch {
       // The subscription is owned by plugin setup and is expected to end on abort.

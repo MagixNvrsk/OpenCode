@@ -52,6 +52,8 @@ export class ServiceFailureError extends Schema.TaggedError<ServiceFailureError>
   retryAfterMs: Schema.optional(Schema.Number),
 }) {}
 
+export class QuotaExceededError extends Schema.TaggedError<QuotaExceededError>()("ACPQuotaExceededError", {}) {}
+
 export class ServerUnavailableError extends Schema.TaggedError<ServerUnavailableError>()(
   "ACPServerUnavailableError",
   {},
@@ -83,6 +85,7 @@ export type Error =
   | UnknownAuthMethodError
   | InvalidRequestError
   | ServiceFailureError
+  | QuotaExceededError
   | ServerUnavailableError
 
 export type Failure = Error | RequestError | CatalogError
@@ -118,6 +121,8 @@ export function toRequestError(error: Error): RequestError {
       return RequestError.invalidParams({ methodId: error.methodId }, `unknown auth method: ${error.methodId}`)
     case "ACPInvalidRequestError":
       return RequestError.invalidParams(error.field ? { field: error.field } : {}, error.message)
+    case "ACPQuotaExceededError":
+      return new RequestError(-32003, "Quota exceeded")
     case "ACPServiceFailureError":
       return RequestError.internalError(
         {

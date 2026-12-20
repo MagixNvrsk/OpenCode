@@ -143,7 +143,13 @@ const SuperTools = Plugin.define({
           }
         }
 
-        const developer = team.participants.find((item) => item.id === task.assigneeID)
+        const latestTask = await teams.getTask(team.id, task.id)
+        if (
+          latestTask.status !== "review" ||
+          (previousSessionID && latestTask.reviewerSessionID !== previousSessionID)
+        ) continue
+
+        const developer = team.participants.find((item) => item.id === latestTask.assigneeID)
         await teams.recordEvent(team.id, "task.review_recovery_started", {
           taskID: task.id,
           previousReviewerSessionID: previousSessionID ?? null,
@@ -244,12 +250,15 @@ const SuperTools = Plugin.define({
         await teams.releaseCoordinatorSession(team.id, previousSessionID, "plugin_restart_terminal_or_missing")
       }
 
+      const latestTeam = await teams.get(team.id)
+      if (latestTeam.status !== "running") continue
+
       // An escalation without follow-up tasks requires human attention, not an
       // automatic retry loop. A completed Coordinator follow-up batch is eligible
       // for another synthesis pass even though the previous outcome was needs_attention.
-      if (team.coordinatorOutcome === "needs_attention" && !hasCoordinatorFollowUps) continue
+      if (latestTeam.coordinatorOutcome === "needs_attention" && !hasCoordinatorFollowUps) continue
 
-      const developer = team.participants.find((item) => item.role === "developer")
+      const developer = latestTeam.participants.find((item) => item.role === "developer")
       await teams.recordEvent(team.id, "team.coordinator_recovery_started", {
         reason: previousSessionID ? "previous_session_finished_without_recoverable_decision" : "outcome_missing",
         completedTasks: tasks.length,

@@ -4,6 +4,7 @@ import { parseCoordinatorDecision } from "./coordinator-decision.js"
 import type { ParticipantRuntime } from "./participant-runtime.js"
 import type { TeamManager } from "./manager.js"
 import { isSessionExecutionActive } from "./session-activity.js"
+import { extractSessionAssistantText } from "./session-transcript.js"
 
 type ExecutionMode =
   | { kind: "task"; teamID: string; taskID: string }
@@ -213,11 +214,24 @@ export function monitorParticipantSessions(
         }
 
         if (event.type === "session.execution.succeeded") {
-          const result = [...(buffers.get(sessionID)?.values() ?? [])]
+          const streamedResult = [...(buffers.get(sessionID)?.values() ?? [])]
             .sort((left, right) => left.created - right.created || left.ordinal - right.ordinal)
             .map((item) => item.text.trim())
             .filter(Boolean)
             .join("\n\n")
+          let transcriptResult = ""
+          try {
+            // The durable session context closes gaps when this plugin subscribed
+            // after earlier text events (for example, after an OpenCode restart).
+            const messages = await context.session.context({ sessionID })
+            const task = mode.kind === "task"
+              ? await teams.getTask(mode.teamID, mode.taskID)
+              : undefined
+            transcriptResult = extractSessionAssistantText(messages, task?.startedAt)
+          } catch {
+            // Fall back to the streamed buffer if context retrieval is unavailable.
+          }
+          const result = transcriptResult || streamedResult
           buffers.delete(sessionID)
           modes.delete(sessionID)
 

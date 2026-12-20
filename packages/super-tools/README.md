@@ -14,7 +14,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
 - Dependency checks and per-participant single-running-task guard.
-- Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
+- Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.\n- Automatic Developer → Reviewer → Developer revision loop with a separate task-bound reviewer session.\n- Reviewer decisions use a strict JSON contract; rejected work returns to the developer with the review feedback.\n- Exhausted tasks are blocked when the configured iteration limit is reached.
 - Automatic assistant-text collection from OpenCode session execution/content events.
 - Execution failures and interruptions are recorded against the assigned task.
 - Audit events for task start, result submission, review decisions, and execution failures.
@@ -68,7 +68,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - No Desktop panel or TUI screen yet.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection captures assistant text blocks from the session event stream. Tool output and reasoning are intentionally excluded from the task result.
-- The autonomous Developer → Reviewer → Coordinator decision loop is not implemented yet; review decisions are still submitted through RPC.
+- The autonomous Developer → Reviewer → Developer revision loop is implemented; the Coordinator completion/synthesis stage is not implemented yet.\n- Reviewer execution or malformed decisions are recorded in the audit log; affected tasks remain in review for manual intervention.
 - Restart reconciliation, cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 

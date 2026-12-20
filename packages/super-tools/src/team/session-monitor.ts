@@ -27,11 +27,14 @@ export function monitorParticipantSessions(
         if (controller.signal.aborted) break
 
         if (event.type === "session.execution.started") {
-          buffers.set(event.data.sessionID, new Map())
+          const active = await teams.findRunningTaskBySession(event.data.sessionID)
+          if (active) buffers.set(event.data.sessionID, new Map())
+          else buffers.delete(event.data.sessionID)
           continue
         }
 
         if (event.type === "session.message.content.updated") {
+          if (!buffers.has(event.data.sessionID)) continue
           const content = event.data.content
           const text = content
             .filter((part) => part.type === "text")

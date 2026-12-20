@@ -67,7 +67,7 @@ describe("TeamManager", () => {
     expect((await manager.get(team.id)).participants[0]?.sessionID).toBe("session_123")
     expect((await manager.listTasks(team.id))[0]?.id).toBe(task.id)
   })
-  it("reconciles running tasks and coordinator assignments after restart", async () => {
+  it("reconciles running tasks while preserving coordinator assignments for liveness checks", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Restart recovery" })
     await manager.addParticipant(team.id, {
@@ -84,9 +84,9 @@ describe("TeamManager", () => {
 
     const result = await manager.recoverAfterRestart()
     expect(result.interruptedTasks).toBe(1)
-    expect(result.releasedCoordinatorSessions).toBe(1)
+    expect(result.releasedCoordinatorSessions).toBe(0)
     expect((await manager.getTask(team.id, task.id)).status).toBe("failed")
-    expect((await manager.get(team.id)).coordinatorSessionID).toBeUndefined()
+    expect((await manager.get(team.id)).coordinatorSessionID).toBe("coordinator_session")
     expect((await manager.listEvents(team.id)).some((event) => event.type === "team.restart_reconciled")).toBe(true)
   })
 

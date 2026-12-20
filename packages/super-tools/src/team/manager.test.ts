@@ -213,7 +213,7 @@ describe("TeamManager", () => {
       title: "Review this", description: "Check the submitted result.", assigneeID: "developer",
     })
     await manager.startTask(team.id, task.id)
-    await manager.submitTaskResult(team.id, task.id, "Implementation evidence")
+    await manager.submitTaskResult(team.id, task.id, "Implementation evidence")\n    await manager.attachReviewSession(team.id, task.id, "reviewer", "review_session")
 
     const match = await manager.findReviewTaskBySession("review_session")
     expect(match?.task.id).toBe(task.id)

@@ -1,6 +1,5 @@
 import type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
 import { StateStore } from "../storage/state.js"
-import { StateStore } from "../storage/state.js"
 
 export interface CreateTeamInput {
   name: string

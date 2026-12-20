@@ -46,6 +46,22 @@ export function monitorParticipantSessions(
 
   void (async () => {
     try {
+      const eventIterator = context.event.subscribe({
+        types: [
+          "session.execution.started",
+          "session.message.content.updated",
+          "session.text.started",
+          "session.text.ended",
+          "session.execution.succeeded",
+          "session.execution.failed",
+          "session.execution.interrupted",
+        ],
+        signal: controller.signal,
+      })[Symbol.asyncIterator]()
+      // Begin reading before session reconciliation so terminal events emitted
+      // during startup seeding remain queued rather than being missed.
+      const firstEvent = eventIterator.next()
+
       // Seed active participant assignments: their execution-start event may
       // have happened before this plugin subscribed during application startup.
       for (const team of await teams.list()) {
@@ -96,18 +112,13 @@ export function monitorParticipantSessions(
         }
       }
 
-      for await (const event of context.event.subscribe({
-        types: [
-          "session.execution.started",
-          "session.message.content.updated",
-          "session.text.started",
-          "session.text.ended",
-          "session.execution.succeeded",
-          "session.execution.failed",
-          "session.execution.interrupted",
-        ],
-        signal: controller.signal,
-      })) {
+      async function* seededEvents() {
+        const first = await firstEvent
+        if (!first.done) yield first.value
+        yield* { [Symbol.asyncIterator]: () => eventIterator }
+      }
+
+      for await (const event of seededEvents()) {
         if (controller.signal.aborted) break
 
         if (event.type === "session.execution.started") {

@@ -10,7 +10,7 @@ export { TeamManager } from "./team/manager.js"
 export { ParticipantRuntime } from "./team/participant-runtime.js"
 export { StateStore } from "./storage/state.js"
 export { monitorParticipantSessions } from "./team/session-monitor.js"
-export { parseReviewerDecision } from "./team/reviewer-decision.js"
+export { parseReviewerDecision } from "./team/reviewer-decision.js"\nexport { parseCoordinatorDecision } from "./team/coordinator-decision.js"
 export type {
   AuditEvent,
   ParticipantDefinition,

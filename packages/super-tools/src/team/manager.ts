@@ -160,6 +160,9 @@ export class TeamManager {
       throw new Error(`Cannot start a task in ${task.status} state`)
     }
     const team = await this.get(teamID)
+    if (task.attempts >= team.iterationLimit) {
+      throw new Error(`Task iteration limit reached: ${team.iterationLimit}`)
+    }
     if (team.status === "paused" || team.status === "completed" || team.status === "cancelled") {
       throw new Error(`Cannot start tasks while team is ${team.status}`)
     }

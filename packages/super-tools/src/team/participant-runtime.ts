@@ -74,6 +74,9 @@ export class ParticipantRuntime {
     const assignment = [
       `Task: ${task.title}`,
       task.description,
+      task.review && !task.review.approved && task.review.feedback
+        ? `REVIEW FEEDBACK FROM THE PREVIOUS ATTEMPT:\n${task.review.feedback}\nAddress every actionable point in this revision.`
+        : "",
       task.acceptanceCriteria.length
         ? `Acceptance criteria:\n${task.acceptanceCriteria.map((item) => `- ${item}`).join("\n")}`
         : "",
@@ -95,6 +98,59 @@ export class ParticipantRuntime {
       )
       throw error
     }
+  }
+
+  async executeReview(input: {
+    teamID: string
+    taskID: string
+    sourceSessionID?: string
+  }): Promise<{ sessionID: string; taskID: string }> {
+    const task = await this.teams.getTask(input.teamID, input.taskID)
+    if (task.status !== "review" || !task.result) {
+      throw new Error("Task must have a submitted result before review")
+    }
+    const team = await this.teams.get(input.teamID)
+    const reviewer = team.participants.find((item) => item.role === "reviewer")
+    if (!reviewer) {
+      await this.teams.recordEvent(input.teamID, "task.review_unavailable", {
+        taskID: task.id,
+        reason: "No reviewer participant is configured",
+      }, task.id)
+      throw new Error("No reviewer participant is configured for this team")
+    }
+
+    const sessionID = await this.openSession({
+      teamID: input.teamID,
+      participantID: reviewer.id,
+      sourceSessionID: input.sourceSessionID,
+    })
+    const instructions = await this.loadInstructions(reviewer.soulPath)
+    const reviewPrompt = [
+      `Review task: ${task.title}`,
+      task.description,
+      task.acceptanceCriteria.length
+        ? `Acceptance criteria:\n${task.acceptanceCriteria.map((item) => `- ${item}`).join("\n")}`
+        : "No explicit acceptance criteria were supplied.",
+      "",
+      "IMPLEMENTATION RESULT",
+      task.result,
+      "",
+      "Review the implementation evidence independently. Do not modify files.",
+      "Return ONLY one JSON object with exactly these fields:",
+      '{"decision":"approved"|"rejected","feedback":"string"}',
+      'Use "approved" only when the acceptance criteria are met and no blocking issue remains.',
+      'Use "rejected" when changes are required; feedback must list actionable findings.',
+      "Do not wrap the JSON in prose.",
+    ].join("\n")
+
+    await this.sendTask({
+      teamID: input.teamID,
+      participantID: reviewer.id,
+      sourceSessionID: input.sourceSessionID,
+      instructions,
+      task: reviewPrompt,
+    })
+    return { sessionID, taskID: task.id }
   }
 
   async sendTask(input: {

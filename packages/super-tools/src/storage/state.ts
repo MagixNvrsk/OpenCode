@@ -43,6 +43,8 @@ export interface TaskRecord {
   review?: { approved: boolean; feedback: string; reviewedAt: number }
   reviewerID?: string
   reviewerSessionID?: string
+  /** Marks tasks proposed by the Coordinator for automatic execution. */
+  origin?: "coordinator"
   startedAt?: number
   finishedAt?: number
   createdAt: number

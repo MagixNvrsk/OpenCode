@@ -119,13 +119,34 @@ export class ParticipantRuntime {
       throw new Error("No reviewer participant is configured for this team")
     }
 
-    const sessionID = await this.openSession({
-      teamID: input.teamID,
-      participantID: reviewer.id,
-      sourceSessionID: input.sourceSessionID,
+    let model = reviewer.model
+      ? { providerID: reviewer.model.providerID, id: reviewer.model.modelID }
+      : undefined
+    if (!model && input.sourceSessionID) {
+      const source = await this.context.session.get({ sessionID: input.sourceSessionID })
+      if (source.model) {
+        model = {
+          id: source.model.id,
+          providerID: source.model.providerID,
+          ...(source.model.variant ? { variant: source.model.variant } : {}),
+        }
+      }
+    }
+    const created = await this.context.session.create({
+      title: `[${team.name}] Review: ${task.title}`,
+      ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
+      ...(model ? { model } : {}),
     })
+    await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, created.id)
+
     const instructions = await this.loadInstructions(reviewer.soulPath)
     const reviewPrompt = [
+      `You are reviewer ${reviewer.name} in team "${team.name}".`,
+      "Follow the role instructions and remain read-only.",
+      "",
+      "ROLE INSTRUCTIONS",
+      instructions,
+      "",
       `Review task: ${task.title}`,
       task.description,
       task.acceptanceCriteria.length
@@ -143,14 +164,13 @@ export class ParticipantRuntime {
       "Do not wrap the JSON in prose.",
     ].join("\n")
 
-    await this.sendTask({
-      teamID: input.teamID,
-      participantID: reviewer.id,
-      sourceSessionID: input.sourceSessionID,
-      instructions,
-      task: reviewPrompt,
+    await this.context.session.prompt({
+      sessionID: created.id,
+      text: reviewPrompt,
+      delivery: "steer",
+      resume: true,
     })
-    return { sessionID, taskID: task.id }
+    return { sessionID: created.id, taskID: task.id }
   }
 
   async sendTask(input: {

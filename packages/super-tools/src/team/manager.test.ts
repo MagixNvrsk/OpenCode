@@ -326,4 +326,33 @@ describe("TeamManager", () => {
     expect((await manager.getTask(team.id, task.id)).status).toBe("pending")
   })
 
+  it("retries Coordinator-generated execution failures within the iteration limit", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Coordinator retry", iterationLimit: 2 })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coord_retry_session")
+    const created = await manager.acceptCoordinatorFollowUps(
+      team.id,
+      "coord_retry_session",
+      [{
+        title: "Verify compatibility",
+        description: "Run the required compatibility check.",
+        acceptanceCriteria: ["Record the result."],
+      }],
+      "Compatibility evidence is missing.",
+    )
+    const task = created[0]!
+    await manager.startTask(team.id, task.id)
+    await manager.failTask(team.id, task.id, "First execution failed")
+    expect((await manager.nextCoordinatorTask(team.id))?.id).toBe(task.id)
+
+    await manager.startTask(team.id, task.id)
+    await manager.failTask(team.id, task.id, "Second execution failed")
+    expect(await manager.nextCoordinatorTask(team.id)).toBeUndefined()
+    expect((await manager.blockTask(team.id, task.id, "Iteration limit reached")).status).toBe("blocked")
+  })
+
 })

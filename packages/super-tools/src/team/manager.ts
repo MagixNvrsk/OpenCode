@@ -1,4 +1,8 @@
-import type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
+imp
+
+  listEvents(teamID: string): Promise<AuditEvent[]> {
+    return this.store.listEvents(teamID)
+  }ort type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
 import { StateStore } from "../storage/state.js"
 
 export interface CreateTeamInput {

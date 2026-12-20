@@ -109,7 +109,7 @@ const taskExecuteInput = {
     sourceSessionID: { type: "string" },
     instructions: { type: "string", minLength: 1 },
   },
-  required: ["teamID", "taskID", "instructions"],
+  required: ["teamID", "taskID"],
   additionalProperties: false,
 } as const
 
@@ -174,7 +174,7 @@ type TaskCreateArgs = {
   acceptanceCriteria?: string[]
 }
 type TaskIDArgs = { teamID: string; taskID: string }
-type TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions: string }
+type TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions?: string }
 type TaskResultArgs = TaskIDArgs & { result: string }
 type TaskReviewArgs = TaskIDArgs & { reviewerID: string; approved: boolean; feedback?: string }
 type ParticipantOpenArgs = { teamID: string; participantID: string; sourceSessionID?: string }

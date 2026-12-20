@@ -11,6 +11,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
 - One OpenCode session per participant, with explicit or inherited model selection.
 - Task delivery through `context.session.prompt`.
+- Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
 - Dependency checks and per-participant single-running-task guard.
 - Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
@@ -65,7 +66,7 @@ The package coordinates independent AI participants through separate OpenCode se
 ## Known limitations
 
 - No Desktop panel or TUI screen yet.
-- Role files are currently passed as instruction text by the caller; automatic loading of `soul.md` is not wired in.
+- Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection captures assistant text blocks from the session event stream. Tool output and reasoning are intentionally excluded from the task result.
 - The autonomous Developer → Reviewer → Coordinator decision loop is not implemented yet; review decisions are still submitted through RPC.
 - Restart reconciliation, cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.

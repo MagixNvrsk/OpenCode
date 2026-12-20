@@ -11,8 +11,12 @@ describe("extractSessionAssistantText", () => {
           { type: "reasoning", text: "private reasoning" },
           { type: "text", text: "Implemented the feature." },
           { type: "tool", text: "tool output" },
-          { type: "text", text: "Tests passed." },
         ],
+      },
+      {
+        type: "assistant",
+        time: { created: 101 },
+        content: [{ type: "text", text: "Tests passed." }],
       },
       { type: "user", time: { created: 90 }, text: "Do the work" },
     ])

@@ -9,8 +9,12 @@ export interface ReviewerDecision {
  */
 export function parseReviewerDecision(output: string): ReviewerDecision {
   const trimmed = output.trim()
-  const fenced = trimmed.match(/^\`\`\`(?:json)?\\s*([\\s\\S]*?)\\s*\`\`\`$/i)
-  const candidate = fenced?.[1]?.trim() ?? trimmed
+  let candidate = trimmed
+  if (trimmed.startsWith("```") && trimmed.endsWith("```")) {
+    const firstLineEnd = trimmed.indexOf("\n")
+    if (firstLineEnd < 0) throw new Error("Reviewer output contains an empty code fence")
+    candidate = trimmed.slice(firstLineEnd + 1, -3).trim()
+  }
 
   let value: unknown
   try {

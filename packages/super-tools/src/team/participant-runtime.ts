@@ -173,6 +173,88 @@ export class ParticipantRuntime {
     return { sessionID: created.id, taskID: task.id }
   }
 
+  async executeCoordinator(input: {
+    teamID: string
+    sourceSessionID?: string
+  }): Promise<{ sessionID: string }> {
+    const team = await this.teams.get(input.teamID)
+    if (team.status !== "running") throw new Error(`Cannot coordinate a team in ${team.status} state`)
+    if (team.coordinatorSessionID) throw new Error("Coordinator has already been started for this team")
+    const coordinator = team.participants.find((item) => item.role === "coordinator")
+    if (!coordinator) {
+      await this.teams.recordEvent(input.teamID, "team.coordinator_unavailable", {
+        reason: "No coordinator participant is configured",
+      })
+      throw new Error("No coordinator participant is configured for this team")
+    }
+
+    const tasks = await this.teams.listTasks(input.teamID)
+    if (tasks.length === 0 || tasks.some((task) => task.status !== "completed")) {
+      throw new Error("Coordinator can only run after every team task is completed")
+    }
+
+    let model = coordinator.model
+      ? { providerID: coordinator.model.providerID, id: coordinator.model.modelID }
+      : undefined
+    if (!model && input.sourceSessionID) {
+      const source = await this.context.session.get({ sessionID: input.sourceSessionID })
+      if (source.model) {
+        model = {
+          id: source.model.id,
+          providerID: source.model.providerID,
+          ...(source.model.variant ? { variant: source.model.variant } : {}),
+        }
+      }
+    }
+
+    const created = await this.context.session.create({
+      title: `[${team.name}] Final coordination`,
+      ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
+      ...(model ? { model } : {}),
+    })
+    await this.teams.attachCoordinatorSession(input.teamID, created.id)
+    const instructions = await this.loadInstructions(coordinator.soulPath)
+    const taskSummary = tasks.map((task) => ({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      acceptanceCriteria: task.acceptanceCriteria,
+      attempts: task.attempts,
+      result: task.result ?? "",
+      review: task.review
+        ? { approved: task.review.approved, feedback: task.review.feedback }
+        : null,
+    }))
+    const prompt = [
+      `You are coordinator ${coordinator.name} for team "${team.name}".`,
+      "Follow the role instructions below.",
+      "",
+      "ROLE INSTRUCTIONS",
+      instructions,
+      "",
+      "TEAM TASK RESULTS (all tasks have passed reviewer approval)",
+      JSON.stringify(taskSummary, null, 2),
+      "",
+      "Verify that the team's stated work is complete based on the evidence provided.",
+      "If the evidence supports completion and no unresolved risk remains, return outcome completed.",
+      "If evidence is insufficient, contradictory, or leaves unresolved work, return needs_attention.",
+      "Do not invent test results or claim checks that were not reported.",
+      "Return ONLY one JSON object with exactly these fields:",
+      '{"outcome":"completed"|"needs_attention","summary":"string","unresolvedItems":["string"]}',
+      "For completed, unresolvedItems must be an empty array.",
+      "For needs_attention, list concrete unresolved items and the human action needed.",
+      "Do not wrap the JSON in prose.",
+    ].join("\n")
+
+    await this.context.session.prompt({
+      sessionID: created.id,
+      text: prompt,
+      delivery: "steer",
+      resume: true,
+    })
+    return { sessionID: created.id }
+  }
+
   async sendTask(input: {
     teamID: string
     participantID: string

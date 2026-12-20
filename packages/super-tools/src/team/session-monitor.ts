@@ -46,8 +46,8 @@ export function monitorParticipantSessions(
 
   void (async () => {
     try {
-      // Seed active Reviewer assignments: their execution-start event may have
-      // happened before this plugin subscribed during application startup.
+      // Seed active participant assignments: their execution-start event may
+      // have happened before this plugin subscribed during application startup.
       for (const team of await teams.list()) {
         if (team.status !== "running") continue
         for (const task of await teams.listTasks(team.id)) {

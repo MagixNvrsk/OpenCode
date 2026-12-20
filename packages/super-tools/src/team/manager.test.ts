@@ -71,6 +71,9 @@ describe("TeamManager", () => {
     const manager = createManager()
     const team = await manager.create({ name: "Review flow" })
     await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
       id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
     })
     const task = await manager.createTask(team.id, {
@@ -86,6 +89,11 @@ describe("TeamManager", () => {
     const submitted = await manager.submitTaskResult(team.id, task.id, "Implemented; tests passed.")
     expect(submitted.status).toBe("review")
     expect(submitted.result).toBe("Implemented; tests passed.")
+
+    await expect(manager.reviewTask(team.id, task.id, {
+      reviewerID: "developer",
+      approved: true,
+    })).rejects.toThrow("Only a reviewer participant can review tasks")
 
     const rejected = await manager.reviewTask(team.id, task.id, {
       reviewerID: "reviewer",

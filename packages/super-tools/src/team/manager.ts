@@ -342,7 +342,7 @@ export class TeamManager {
   async blockTask(teamID: string, taskID: string, reason: string): Promise<TaskRecord> {
     assertNonEmpty(reason, "Task block reason")
     const task = await this.getTask(teamID, taskID)
-    if (task.status !== "review" && task.status !== "ready") {
+    if (task.status !== "review" && task.status !== "ready" && task.status !== "failed") {
       throw new Error(`Cannot block a task in ${task.status} state`)
     }
     const now = Date.now()

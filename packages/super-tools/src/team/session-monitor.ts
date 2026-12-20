@@ -129,7 +129,7 @@ export function monitorParticipantSessions(
                 ...(decision.unresolvedItems.length
                   ? ["Unresolved items:", ...decision.unresolvedItems.map((item) => `- ${item}`)]
                   : []),
-              ].join("\\n\\n")
+              ].join("\n\n")
               await teams.recordCoordinatorOutcome(mode.teamID, decision.outcome, report)
             } catch (error) {
               await teams.recordEvent(mode.teamID, "team.coordinator_parse_failed", {

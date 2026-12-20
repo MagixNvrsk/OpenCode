@@ -34,7 +34,14 @@ const SuperTools = Plugin.define({
     const teams = new TeamManager(store)
     const participants = new ParticipantRuntime(context, teams)
     await registerSuperToolsRpc(context, teams, participants)
-    await teams.recoverAfterRestart()
+    await teams.recoverAfterRestart(async (sessionID) => {
+      try {
+        const session = await context.session.get({ sessionID })
+        return isSessionExecutionActive(session.time)
+      } catch {
+        return false
+      }
+    })
     const stopMonitor = monitorParticipantSessions(context, teams, participants)
 
     // Reconcile review tasks only after checking the persisted Reviewer session.

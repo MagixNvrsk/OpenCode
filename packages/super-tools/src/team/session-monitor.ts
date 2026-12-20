@@ -6,7 +6,29 @@ import type { TeamManager } from "./manager.js"
 
 type ExecutionMode =
   | { kind: "task"; teamID: string; taskID: string }
-  | { kind: "review"; teamID: string; taskID: string; reviewerID: string }\n  | { kind: "coordinator"; teamID: string }
+  | { kind: "review"; teamID: string; taskID: string; reviewerID: string }
+  | { kind: "coordinator"; teamID: string }
+
+async function startNextCoordinatorTask(
+  teams: TeamManager,
+  participants: ParticipantRuntime,
+  teamID: string,
+  sourceSessionID?: string,
+): Promise<boolean> {
+  const task = await teams.nextCoordinatorTask(teamID)
+  if (!task) return false
+  void participants.executeTask({
+    teamID,
+    taskID: task.id,
+    ...(sourceSessionID ? { sourceSessionID } : {}),
+  }).catch(async (error) => {
+    await teams.recordEvent(teamID, "task.coordinator_followup_start_failed", {
+      taskID: task.id,
+      error: error instanceof Error ? error.message : String(error),
+    }, task.id)
+  })
+  return true
+}
 
 /**
  * Collects assistant text from OpenCode session events and drives the
@@ -131,6 +153,25 @@ export function monitorParticipantSessions(
                   : []),
               ].join("\n\n")
               await teams.recordCoordinatorOutcome(mode.teamID, decision.outcome, report)
+              if (decision.outcome === "needs_attention" && decision.followUpTasks.length > 0) {
+                const created = await teams.acceptCoordinatorFollowUps(
+                  mode.teamID,
+                  sessionID,
+                  decision.followUpTasks,
+                  report,
+                )
+                const started = await startNextCoordinatorTask(
+                  teams,
+                  participants,
+                  mode.teamID,
+                  sessionID,
+                )
+                if (!started) {
+                  await teams.recordEvent(mode.teamID, "team.coordinator_followups_not_started", {
+                    taskIDs: created.map((task) => task.id),
+                  })
+                }
+              }
             } catch (error) {
               await teams.recordEvent(mode.teamID, "team.coordinator_parse_failed", {
                 sessionID,
@@ -156,16 +197,24 @@ export function monitorParticipantSessions(
               feedback: decision.feedback,
             })
             if (decision.approved) {
-              const remaining = await teams.listTasks(mode.teamID)
-              if (remaining.length > 0 && remaining.every((item) => item.status === "completed")) {
-                void participants.executeCoordinator({
-                  teamID: mode.teamID,
-                  sourceSessionID: sessionID,
-                }).catch(async (error) => {
-                  await teams.recordEvent(mode.teamID, "team.coordinator_start_failed", {
-                    error: error instanceof Error ? error.message : String(error),
+              const scheduled = await startNextCoordinatorTask(
+                teams,
+                participants,
+                mode.teamID,
+                sessionID,
+              )
+              if (!scheduled) {
+                const remaining = await teams.listTasks(mode.teamID)
+                if (remaining.length > 0 && remaining.every((item) => item.status === "completed")) {
+                  void participants.executeCoordinator({
+                    teamID: mode.teamID,
+                    sourceSessionID: sessionID,
+                  }).catch(async (error) => {
+                    await teams.recordEvent(mode.teamID, "team.coordinator_start_failed", {
+                      error: error instanceof Error ? error.message : String(error),
+                    })
                   })
-                })
+                }
               }
             }
             if (!decision.approved) {
@@ -208,6 +257,18 @@ export function monitorParticipantSessions(
             ? event.data.error.message
             : "Participant session was interrupted"
           await teams.failTask(mode.teamID, mode.taskID, message)
+          const failedTask = await teams.getTask(mode.teamID, mode.taskID)
+          if (failedTask.origin === "coordinator") {
+            const team = await teams.get(mode.teamID)
+            if (failedTask.attempts >= team.iterationLimit) {
+              await teams.blockTask(
+                mode.teamID,
+                mode.taskID,
+                `Execution failed after ${failedTask.attempts} attempts: ${message}`,
+              )
+            }
+            await startNextCoordinatorTask(teams, participants, mode.teamID, sessionID)
+          }
         } else if (mode.kind === "review") {
           await teams.recordEvent(mode.teamID, "task.review_execution_failed", {
             taskID: mode.taskID,

@@ -206,12 +206,24 @@ export class TeamManager {
 
   async findReviewTaskBySession(sessionID: string): Promise<{ teamID: string; task: TaskRecord; reviewerID: string } | undefined> {
     for (const team of await this.store.listTeams()) {
-      const reviewer = team.participants.find((item) => item.sessionID === sessionID && item.role === "reviewer")
-      if (!reviewer) continue
-      const task = (await this.store.listTasks(team.id)).find((item) => item.status === "review")
-      if (task) return { teamID: team.id, task, reviewerID: reviewer.id }
+      const task = (await this.store.listTasks(team.id)).find(
+        (item) => item.status === "review" && item.reviewerSessionID === sessionID && item.reviewerID,
+      )
+      if (task?.reviewerID) return { teamID: team.id, task, reviewerID: task.reviewerID }
     }
     return undefined
+  }
+
+  async attachReviewSession(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "review") throw new Error(`Cannot attach a reviewer session to a task in ${task.status} state`)
+    const team = await this.get(teamID)
+    const reviewer = team.participants.find((item) => item.id === reviewerID && item.role === "reviewer")
+    if (!reviewer) throw new Error("Only a reviewer participant can own a review session")
+    const updated = { ...task, reviewerID, reviewerSessionID: sessionID, updatedAt: Date.now() }
+    await this.store.saveTask(updated)
+    await this.event(teamID, "task.reviewer_session_attached", { taskID, reviewerID, sessionID }, taskID)
+    return updated
   }
 
   async recordEvent(teamID: string, type: string, payload: Record<string, unknown>, taskID?: string): Promise<void> {

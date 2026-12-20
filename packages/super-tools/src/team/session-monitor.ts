@@ -1,5 +1,6 @@
 import type { Plugin } from "@opencode/plugin"
-import { parseReviewerDecision } from "./reviewer-decision.js"\nimport { parseCoordinatorDecision } from "./coordinator-decision.js"
+import { parseReviewerDecision } from "./reviewer-decision.js"
+import { parseCoordinatorDecision } from "./coordinator-decision.js"
 import type { ParticipantRuntime } from "./participant-runtime.js"
 import type { TeamManager } from "./manager.js"
 

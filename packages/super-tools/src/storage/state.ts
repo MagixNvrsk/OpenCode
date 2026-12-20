@@ -37,7 +37,7 @@ export interface TaskRecord {
   attempts: number
   result?: string
   error?: string
-  review?: { approved: boolean; feedback: string; reviewedAt: number }
+  review?: { approved: boolean; feedback: string; reviewedAt: number }\n  reviewerID?: string\n  reviewerSessionID?: string
   startedAt?: number
   finishedAt?: number
   createdAt: number

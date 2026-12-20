@@ -175,6 +175,7 @@ export function monitorParticipantSessions(
               await teams.recordEvent(mode.teamID, "team.coordinator_result_missing", {
                 sessionID,
               })
+              await teams.releaseCoordinatorSession(mode.teamID, sessionID, "empty_result")
               continue
             }
             try {
@@ -204,12 +205,15 @@ export function monitorParticipantSessions(
                     taskIDs: created.map((task) => task.id),
                   })
                 }
+              } else {
+                await teams.releaseCoordinatorSession(mode.teamID, sessionID, "needs_attention_without_followups")
               }
             } catch (error) {
               await teams.recordEvent(mode.teamID, "team.coordinator_parse_failed", {
                 sessionID,
                 error: error instanceof Error ? error.message : String(error),
               })
+              await teams.releaseCoordinatorSession(mode.teamID, sessionID, "invalid_decision")
             }
             continue
           }
@@ -316,6 +320,7 @@ export function monitorParticipantSessions(
               ? event.data.error.message
               : "Coordinator session was interrupted",
           })
+          await teams.releaseCoordinatorSession(mode.teamID, sessionID, "execution_failed")
         }
       }
     } catch {

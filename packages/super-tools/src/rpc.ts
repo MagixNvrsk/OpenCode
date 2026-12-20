@@ -8,6 +8,12 @@ const jsonObject = {
   additionalProperties: true,
 } as const
 
+const emptyInput = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+} as const
+
 const teamCreateInput = {
   type: "object",
   properties: {
@@ -25,6 +31,28 @@ const teamIdInput = {
   additionalProperties: false,
 } as const
 
+const participantAddInput = {
+  type: "object",
+  properties: {
+    teamID: { type: "string", minLength: 1 },
+    id: { type: "string", minLength: 1 },
+    name: { type: "string", minLength: 1 },
+    role: { type: "string", enum: ["developer", "reviewer", "coordinator", "custom"] },
+    soulPath: { type: "string", minLength: 1 },
+    model: {
+      type: "object",
+      properties: {
+        providerID: { type: "string", minLength: 1 },
+        modelID: { type: "string", minLength: 1 },
+      },
+      required: ["providerID", "modelID"],
+      additionalProperties: false,
+    },
+  },
+  required: ["teamID", "id", "name", "role", "soulPath"],
+  additionalProperties: false,
+} as const
+
 const taskCreateInput = {
   type: "object",
   properties: {
@@ -32,6 +60,7 @@ const taskCreateInput = {
     title: { type: "string", minLength: 1 },
     description: { type: "string" },
     assigneeID: { type: "string" },
+    dependsOn: { type: "array", items: { type: "string" } },
     acceptanceCriteria: { type: "array", items: { type: "string" } },
   },
   required: ["teamID", "title", "description"],
@@ -66,7 +95,9 @@ const definition = Rpc.define({
   id: "super-tools",
   methods: {
     "team.create": { input: teamCreateInput, output: jsonObject },
-    "team.list": { input: teamIdInput, output: jsonObject },
+    "team.list": { input: emptyInput, output: jsonObject },
+    "team.get": { input: teamIdInput, output: jsonObject },
+    "participant.add": { input: participantAddInput, output: jsonObject },
     "task.create": { input: taskCreateInput, output: jsonObject },
     "participant.open": { input: participantOpenInput, output: jsonObject },
     "participant.send": { input: participantSendInput, output: jsonObject },
@@ -76,11 +107,20 @@ const definition = Rpc.define({
 
 type TeamCreateArgs = { name: string; iterationLimit?: number }
 type TeamIDArgs = { teamID: string }
+type ParticipantAddArgs = {
+  teamID: string
+  id: string
+  name: string
+  role: "developer" | "reviewer" | "coordinator" | "custom"
+  soulPath: string
+  model?: { providerID: string; modelID: string }
+}
 type TaskCreateArgs = {
   teamID: string
   title: string
   description: string
   assigneeID?: string
+  dependsOn?: string[]
   acceptanceCriteria?: string[]
 }
 type ParticipantOpenArgs = { teamID: string; participantID: string; sourceSessionID?: string }
@@ -96,9 +136,22 @@ export async function registerSuperToolsRpc(
       const input = raw as TeamCreateArgs
       return teams.create(input)
     },
-    "team.list": async (raw) => {
+    "team.list": async () => ({ teams: await teams.list() }),
+    "team.get": async (raw) => {
       const input = raw as TeamIDArgs
       return { team: await teams.get(input.teamID), tasks: await teams.listTasks(input.teamID) }
+    },
+    "participant.add": async (raw) => {
+      const input = raw as ParticipantAddArgs
+      return teams.addParticipant(input.teamID, {
+        id: input.id,
+        name: input.name,
+        role: input.role,
+        soulPath: input.soulPath,
+        ...(input.model
+          ? { model: { providerID: input.model.providerID, modelID: input.model.modelID } }
+          : {}),
+      })
     },
     "task.create": async (raw) => {
       const input = raw as TaskCreateArgs

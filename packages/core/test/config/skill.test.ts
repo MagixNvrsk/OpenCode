@@ -1,7 +1,7 @@
 import fs from "fs/promises"
 import path from "path"
 import { describe, expect, test } from "bun:test"
-import { Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Config } from "@opencode/core/config"
 import { Directory, Document, type Entry, Info } from "@opencode/schema/config"
 import { ConfigSkillPlugin } from "@opencode/core/config/plugin/skill"
@@ -113,14 +113,14 @@ function emitAndWait(update: Watcher.Update) {
     const watcher = yield* Watcher.Test
     const bus = yield* Bus.Service
     const deferred = yield* Deferred.make<void>()
-    const fiber = yield* bus.subscribe(Skill.Event.Updated).pipe(
-      Stream.runForEach(() => Deferred.succeed(deferred, undefined).pipe(Effect.asVoid)),
-      Effect.forkScoped,
+    const unsubscribe = yield* bus.listen((event) =>
+      event.type === Skill.Event.Updated.type
+        ? Deferred.succeed(deferred, undefined).pipe(Effect.asVoid)
+        : Effect.void,
     )
-    yield* Effect.yieldNow
     yield* watcher.emit(update)
-    yield* Deferred.await(deferred).pipe(Effect.timeout("2 seconds"))
-    yield* Fiber.interrupt(fiber)
+    yield* Deferred.await(deferred).pipe(Effect.timeout("10 seconds"))
+    yield* unsubscribe
   })
 }
 

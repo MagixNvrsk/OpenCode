@@ -29,6 +29,8 @@ export class ParticipantRuntime {
     }
 
     let model = participant.model
+      ? { providerID: participant.model.providerID, id: participant.model.modelID }
+      : undefined
     if (!model && input.sourceSessionID) {
       const source = await this.context.session.get({ sessionID: input.sourceSessionID })
       if (source.model) {

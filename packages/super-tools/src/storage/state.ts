@@ -23,6 +23,9 @@ export interface TeamRecord {
   updatedAt: number
   iteration: number
   iterationLimit: number
+  coordinatorSessionID?: string
+  coordinatorOutcome?: "completed" | "needs_attention"
+  finalReport?: string
 }
 
 export interface TaskRecord {

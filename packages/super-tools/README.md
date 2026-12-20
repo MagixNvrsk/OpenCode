@@ -1,24 +1,41 @@
 # OpenCode Super Tools
 
-OpenCode Super Tools is an experimental team-orchestration extension for OpenCode 2.2.7.
+Experimental team orchestration for OpenCode 2.2.7.
 
-The extension coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are stored separately from model configuration, and each participant can use an explicitly selected model or inherit the initiating session's model.
+The package coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are kept separate from model configuration; each participant can use an explicitly selected model or inherit the initiating session's model.
 
 ## Current implementation
 
 - OpenCode plugin entry point using the 2.2.7 `Plugin.define` contract.
 - Durable team, task, participant-session, and audit-event storage using `context.storage`.
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
-- Participant runtime that creates one OpenCode session per participant.
-- Model selection: explicit participant model, otherwise the initiating session's model when supplied.
+- One OpenCode session per participant, with explicit or inherited model selection.
 - Task delivery through `context.session.prompt`.
-- RPC methods: `team.create`, `team.list`, `task.create`, `participant.open`, and `participant.send`.
-- Initial unit tests for team lifecycle and persistence.
+- Task lifecycle: pending/ready → running → review → completed, with rejected reviews returning tasks to ready.
+- Dependency checks before a task can start.
+- Reviewer identity validation: only a participant with the `reviewer` role can approve or reject a submitted result.
+- Audit events for task start, result submission, and review decisions.
+- RPC control surface for teams, participants, and tasks.
+
+## RPC methods
+
+| Method | Purpose |
+| --- | --- |
+| `team.create` | Create a team with an iteration limit |
+| `team.list` | List teams |
+| `team.get` | Retrieve a team and its tasks |
+| `participant.add` | Add a participant, role file path, and optional model |
+| `participant.open` | Create or reuse a participant session |
+| `participant.send` | Send role instructions and an assignment |
+| `task.create` | Create a task with criteria and dependencies |
+| `task.start` | Start a task when dependencies are complete |
+| `task.submit_result` | Submit a participant's result for review |
+| `task.review` | Approve or reject a result as a reviewer participant |
 
 ## Compatibility baseline
 
-- OpenCode version: **2.2.7**, based on the `anthropic-cache-hints` branch.
-- Runtime: Bun / TypeScript, following the host repository conventions.
+- OpenCode version: **2.2.7**, based on `anthropic-cache-hints`.
+- Runtime: Bun / TypeScript.
 - Target operating systems: Windows, macOS, and Linux. Windows is a first-class target; tmux and POSIX shells must not be runtime dependencies.
 - Existing OpenCode sessions and provider configuration remain the source of truth for model availability.
 
@@ -35,35 +52,26 @@ The extension coordinates independent AI participants through separate OpenCode 
 ## Package layout
 
 - `src/index.ts` — plugin entry point and service registration.
-- `src/rpc.ts` — RPC surface for team and participant operations.
+- `src/rpc.ts` — RPC surface.
 - `src/storage/state.ts` — durable typed state adapter.
-- `src/team/manager.ts` — team, participant, and task lifecycle.
+- `src/team/manager.ts` — team, participant, task, and review lifecycle.
 - `src/team/participant-runtime.ts` — isolated OpenCode participant sessions.
-- `src/team/manager.test.ts` — initial lifecycle and persistence tests.
+- `src/team/manager.test.ts` — lifecycle and persistence tests.
 - `agents/*/soul.md` — editable role instructions.
-
-## RPC methods
-
-| Method | Purpose |
-| --- | --- |
-| `team.create` | Create a team with an iteration limit |
-| `team.list` | List all teams |\n| `team.get` | Retrieve a team and its tasks by ID |\n| `participant.add` | Add a participant, role file path, and optional model selection |
-| `task.create` | Add a task and acceptance criteria |
-| `participant.open` | Create or recover a participant session |
-| `participant.send` | Send role instructions and an assignment to a participant |
 
 ## Known limitations
 
-- The current RPC layer is an initial control surface; no Desktop panel or TUI screen is implemented yet.
+- No Desktop panel or TUI screen yet.
 - Role files are currently passed as instruction text by the caller; automatic loading of `soul.md` is not wired in.
-- Task execution is submitted to a participant session, but result collection, reviewer loops, dependency scheduling, and completion decisions are not implemented yet.
-- Restart reconciliation and cancellation propagation still need implementation.
-- Typecheck and tests must run against the full repository before this branch is considered verified.
+- Result submission is currently an explicit RPC operation. The runtime does not yet automatically collect a completed assistant response from the participant session.
+- The autonomous Developer → Reviewer → Coordinator loop is not implemented yet.
+- Restart reconciliation, cancellation propagation, timeout handling, and worktree isolation still need implementation.
+- Repository CI has not yet confirmed typecheck and package tests for this branch.
 
 ## Next milestones
 
-1. Validate this package with the repository's Bun typecheck and unit-test commands.
-2. Add result collection and task state transitions.
+1. Validate the package with repository typecheck and unit-test commands.
+2. Connect participant session completion to durable task result submission.
 3. Implement developer → reviewer → coordinator review/revision loops.
 4. Add dependency-aware scheduling, recovery, cancellation, and audit views.
 5. Add separate Desktop GUI and TUI adapters.

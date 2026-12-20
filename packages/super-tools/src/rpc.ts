@@ -144,7 +144,11 @@ const definition = Rpc.define({
     "team.list": { input: emptyInput, output: jsonObject },
     "team.get": { input: teamIdInput, output: jsonObject },
     "participant.add": { input: participantAddInput, output: jsonObject },
-    "task.create": { input: taskCreateInput, output: jsonObject },\n    "task.start": { input: taskIDInput, output: jsonObject },\n    "task.execute": { input: taskExecuteInput, output: jsonObject },\n    "task.submit_result": { input: taskResultInput, output: jsonObject },\n    "task.review": { input: taskReviewInput, output: jsonObject },
+    "task.create": { input: taskCreateInput, output: jsonObject },
+    "task.start": { input: taskIDInput, output: jsonObject },
+    "task.execute": { input: taskExecuteInput, output: jsonObject },
+    "task.submit_result": { input: taskResultInput, output: jsonObject },
+    "task.review": { input: taskReviewInput, output: jsonObject },
     "participant.open": { input: participantOpenInput, output: jsonObject },
     "participant.send": { input: participantSendInput, output: jsonObject },
   },
@@ -169,7 +173,8 @@ type TaskCreateArgs = {
   dependsOn?: string[]
   acceptanceCriteria?: string[]
 }
-type TaskIDArgs = { teamID: string; taskID: string }\ntype TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions: string }
+type TaskIDArgs = { teamID: string; taskID: string }
+type TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions: string }
 type TaskResultArgs = TaskIDArgs & { result: string }
 type TaskReviewArgs = TaskIDArgs & { reviewerID: string; approved: boolean; feedback?: string }
 type ParticipantOpenArgs = { teamID: string; participantID: string; sourceSessionID?: string }

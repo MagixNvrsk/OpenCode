@@ -196,7 +196,7 @@ export class TeamManager {
       attempts: task.attempts + 1,
       startedAt: now,
       finishedAt: undefined,
-      review: undefined,
+      review: undefined,\n      reviewerID: undefined,\n      reviewerSessionID: undefined,
       updatedAt: now,
     }
     await this.store.saveTask(updated)

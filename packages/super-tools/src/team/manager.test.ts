@@ -114,6 +114,31 @@ describe("TeamManager", () => {
     )).toBe(true)
   })
 
+  it("marks a running task retryable when its persisted session is no longer active", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Terminal session recovery" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "finished_developer_session")
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Recover finished work",
+      description: "The persisted session has already reached a terminal state.",
+      assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+
+    const result = await manager.recoverAfterRestart(async () => false)
+    expect(result.interruptedTasks).toBe(1)
+    expect(result.preservedTasks).toBe(0)
+    expect((await manager.getTask(team.id, task.id)).status).toBe("failed")
+    expect((await manager.getTask(team.id, task.id)).error).toContain("retry it to resume work")
+    expect((await manager.listEvents(team.id)).some((event) =>
+      event.type === "team.restart_reconciled" && event.payload.interruptedTasks === 1,
+    )).toBe(true)
+  })
+
   it("runs a task through result submission and reviewer approval", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Review flow" })

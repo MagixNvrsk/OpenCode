@@ -206,10 +206,13 @@ export class TeamManager {
   async reviewTask(
     teamID: string,
     taskID: string,
-    input: { approved: boolean; feedback?: string },
+    input: { reviewerID: string; approved: boolean; feedback?: string },
   ): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot review a task in ${task.status} state`)
+    const team = await this.get(teamID)
+    const reviewer = team.participants.find((item) => item.id === input.reviewerID)
+    if (!reviewer || reviewer.role !== "reviewer") throw new Error("Only a reviewer participant can review tasks")
     const now = Date.now()
     const feedback = input.feedback?.trim() ?? ""
     const updated: TaskRecord = {

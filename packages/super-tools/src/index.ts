@@ -146,7 +146,7 @@ const SuperTools = Plugin.define({
         const latestTask = await teams.getTask(team.id, task.id)
         if (
           latestTask.status !== "review" ||
-          (previousSessionID && latestTask.reviewerSessionID !== previousSessionID)
+          latestTask.reviewerSessionID !== previousSessionID
         ) continue
 
         const developer = team.participants.find((item) => item.id === latestTask.assigneeID)
@@ -251,7 +251,7 @@ const SuperTools = Plugin.define({
       }
 
       const latestTeam = await teams.get(team.id)
-      if (latestTeam.status !== "running") continue
+      if (latestTeam.status !== "running" || latestTeam.coordinatorSessionID) continue
 
       // An escalation without follow-up tasks requires human attention, not an
       // automatic retry loop. A completed Coordinator follow-up batch is eligible

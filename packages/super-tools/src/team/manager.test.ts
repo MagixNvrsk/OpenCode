@@ -173,4 +173,29 @@ describe("TeamManager", () => {
       `Task dependency is not completed: ${first.id}`,
     )
   })
+
+  it("enforces the team iteration limit when retrying rejected work", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Bounded retries", iterationLimit: 1 })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const task = await manager.createTask(team.id, {
+      title: "Implement safely", description: "Implement and pass review.", assigneeID: "developer",
+    })
+
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "First implementation")
+    await manager.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer", approved: false, feedback: "Fix one issue",
+    })
+
+    await expect(manager.startTask(team.id, task.id)).rejects.toThrow(
+      "Task iteration limit reached: 1",
+    )
+    expect((await manager.getTask(team.id, task.id)).status).toBe("ready")
+  })
 })

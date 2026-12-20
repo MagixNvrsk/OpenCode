@@ -9,7 +9,8 @@ export { registerSuperToolsRpc } from "./rpc.js"
 export { TeamManager } from "./team/manager.js"
 export { ParticipantRuntime } from "./team/participant-runtime.js"
 export { StateStore } from "./storage/state.js"
-export { monitorParticipantSessions } from "./team/session-monitor.js"\nexport { parseReviewerDecision } from "./team/reviewer-decision.js"
+export { monitorParticipantSessions } from "./team/session-monitor.js"
+export { parseReviewerDecision } from "./team/reviewer-decision.js"
 export type {
   AuditEvent,
   ParticipantDefinition,

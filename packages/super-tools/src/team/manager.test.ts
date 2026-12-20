@@ -224,4 +224,39 @@ describe("TeamManager", () => {
     expect(blocked.error).toBe("Iteration limit reached")
     expect((await manager.listEvents(team.id)).some((event) => event.type === "task.blocked")).toBe(true)
   })
+  it("tracks coordinator synthesis and completes a team only after approval", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Coordinator lifecycle" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coordinator_session")
+
+    expect((await manager.findCoordinatorTeamBySession("coordinator_session"))?.id).toBe(team.id)
+    const completed = await manager.recordCoordinatorOutcome(
+      team.id,
+      "completed",
+      "All acceptance criteria are satisfied.",
+    )
+    expect(completed.status).toBe("completed")
+    expect(completed.coordinatorOutcome).toBe("completed")
+    expect(completed.finalReport).toBe("All acceptance criteria are satisfied.")
+  })
+
+  it("keeps a team running when the coordinator escalates unresolved work", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Coordinator escalation" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coordinator_review_session")
+
+    const updated = await manager.recordCoordinatorOutcome(
+      team.id,
+      "needs_attention",
+      "The Android compatibility evidence is missing.",
+    )
+    expect(updated.status).toBe("running")
+    expect(updated.coordinatorOutcome).toBe("needs_attention")
+    expect((await manager.listEvents(team.id)).some(
+      (event) => event.type === "team.coordinator_needs_attention",
+    )).toBe(true)
+  })
+
 })

@@ -47,7 +47,7 @@ The extension coordinates independent AI participants through separate OpenCode 
 | Method | Purpose |
 | --- | --- |
 | `team.create` | Create a team with an iteration limit |
-| `team.list` | Retrieve a team and its tasks by ID |
+| `team.list` | List all teams |\n| `team.get` | Retrieve a team and its tasks by ID |\n| `participant.add` | Add a participant, role file path, and optional model selection |
 | `task.create` | Add a task and acceptance criteria |
 | `participant.open` | Create or recover a participant session |
 | `participant.send` | Send role instructions and an assignment to a participant |

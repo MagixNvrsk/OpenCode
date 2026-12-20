@@ -515,6 +515,17 @@
         "micromark-extension-gfm": "^3.0.0",
       },
     },
+    "packages/super-tools": {
+      "name": "@opencode/super-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode/plugin": "workspace:*",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+      },
+    },
     "packages/plugin": {
       "name": "@opencode/plugin",
       "version": "2.2.7",

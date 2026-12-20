@@ -251,6 +251,78 @@ export class TeamManager {
     return updated
   }
 
+  async acceptCoordinatorFollowUps(
+    teamID: string,
+    sessionID: string,
+    followUps: Array<{ title: string; description: string; acceptanceCriteria: string[] }>,
+    report: string,
+  ): Promise<TaskRecord[]> {
+    if (followUps.length === 0) return []
+    if (followUps.length > 10) throw new Error("Coordinator may propose at most 10 follow-up tasks")
+    const team = await this.get(teamID)
+    if (team.status !== "running" || team.coordinatorSessionID !== sessionID) {
+      throw new Error("Coordinator session is no longer authorized to add follow-up tasks")
+    }
+    const existing = await this.store.listTasks(teamID)
+    if (existing.some((task) => task.status !== "completed")) {
+      throw new Error("Coordinator follow-up tasks require all existing tasks to be completed")
+    }
+    const developer = team.participants.find((participant) => participant.role === "developer")
+    if (!developer) throw new Error("Cannot execute Coordinator follow-ups without a developer participant")
+    if (existing.length + followUps.length > 100) {
+      throw new Error("Team task limit of 100 would be exceeded")
+    }
+
+    const created: TaskRecord[] = []
+    for (const followUp of followUps) {
+      assertNonEmpty(followUp.title, "Follow-up task title")
+      assertNonEmpty(followUp.description, "Follow-up task description")
+      const task = await this.createTask(teamID, {
+        title: followUp.title,
+        description: followUp.description,
+        assigneeID: developer.id,
+        acceptanceCriteria: followUp.acceptanceCriteria,
+      })
+      const coordinatorTask: TaskRecord = { ...task, origin: "coordinator" }
+      await this.store.saveTask(coordinatorTask)
+      created.push(coordinatorTask)
+    }
+
+    const updated = {
+      ...team,
+      coordinatorSessionID: undefined,
+      coordinatorOutcome: "needs_attention" as const,
+      finalReport: report.trim(),
+      updatedAt: Date.now(),
+    }
+    await this.store.saveTeam(updated)
+    await this.event(teamID, "team.coordinator_followups_accepted", {
+      coordinatorSessionID: sessionID,
+      taskIDs: created.map((task) => task.id),
+    })
+    return created
+  }
+
+  async nextCoordinatorTask(teamID: string): Promise<TaskRecord | undefined> {
+    const team = await this.get(teamID)
+    if (team.status !== "running") return undefined
+    const tasks = await this.store.listTasks(teamID)
+    return tasks
+      .filter((task) =>
+        task.origin === "coordinator" &&
+        (task.status === "pending" || task.status === "ready" || task.status === "failed") &&
+        task.attempts < team.iterationLimit &&
+        !!task.assigneeID &&
+        task.dependsOn.every((dependencyID) =>
+          tasks.some((dependency) => dependency.id === dependencyID && dependency.status === "completed"),
+        ) &&
+        !tasks.some((active) =>
+          active.assigneeID === task.assigneeID && active.status === "running",
+        ),
+      )
+      .sort((left, right) => left.createdAt - right.createdAt)[0]
+  }
+
   async attachReviewSession(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot attach a reviewer session to a task in ${task.status} state`)

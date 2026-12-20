@@ -101,6 +101,18 @@ const taskReviewInput = {
   additionalProperties: false,
 } as const
 
+const taskExecuteInput = {
+  type: "object",
+  properties: {
+    teamID: { type: "string", minLength: 1 },
+    taskID: { type: "string", minLength: 1 },
+    sourceSessionID: { type: "string" },
+    instructions: { type: "string", minLength: 1 },
+  },
+  required: ["teamID", "taskID", "instructions"],
+  additionalProperties: false,
+} as const
+
 const participantOpenInput = {
   type: "object",
   properties: {
@@ -132,7 +144,7 @@ const definition = Rpc.define({
     "team.list": { input: emptyInput, output: jsonObject },
     "team.get": { input: teamIdInput, output: jsonObject },
     "participant.add": { input: participantAddInput, output: jsonObject },
-    "task.create": { input: taskCreateInput, output: jsonObject },\n    "task.start": { input: taskIDInput, output: jsonObject },\n    "task.submit_result": { input: taskResultInput, output: jsonObject },\n    "task.review": { input: taskReviewInput, output: jsonObject },
+    "task.create": { input: taskCreateInput, output: jsonObject },\n    "task.start": { input: taskIDInput, output: jsonObject },\n    "task.execute": { input: taskExecuteInput, output: jsonObject },\n    "task.submit_result": { input: taskResultInput, output: jsonObject },\n    "task.review": { input: taskReviewInput, output: jsonObject },
     "participant.open": { input: participantOpenInput, output: jsonObject },
     "participant.send": { input: participantSendInput, output: jsonObject },
   },
@@ -157,7 +169,7 @@ type TaskCreateArgs = {
   dependsOn?: string[]
   acceptanceCriteria?: string[]
 }
-type TaskIDArgs = { teamID: string; taskID: string }
+type TaskIDArgs = { teamID: string; taskID: string }\ntype TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions: string }
 type TaskResultArgs = TaskIDArgs & { result: string }
 type TaskReviewArgs = TaskIDArgs & { reviewerID: string; approved: boolean; feedback?: string }
 type ParticipantOpenArgs = { teamID: string; participantID: string; sourceSessionID?: string }
@@ -197,6 +209,10 @@ export async function registerSuperToolsRpc(
     "task.start": async (raw) => {
       const input = raw as TaskIDArgs
       return teams.startTask(input.teamID, input.taskID)
+    },
+    "task.execute": async (raw) => {
+      const input = raw as TaskExecuteArgs
+      return participants.executeTask(input)
     },
     "task.submit_result": async (raw) => {
       const input = raw as TaskResultArgs

@@ -15,7 +15,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
 - Dependency checks and per-participant single-running-task guard.
 - Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
-- Automatic assistant-text collection from current OpenCode `session.text.started` / `session.text.ended` events, preserving message and text-block order.
+- Automatic assistant-text collection from current OpenCode `session.text.started` / `session.text.ended` events, preserving message and text-block order; on completion, the monitor prefers the durable `session.context` transcript to recover text events missed during startup.
 - Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
 - Reviewer decisions use a strict JSON contract; rejected work is sent back to the developer with the review feedback.
 - Exhausted tasks are blocked when the configured iteration limit is reached.
@@ -86,7 +86,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
-- Restart recovery does not reconstruct a completed Reviewer/Coordinator transcript if the monitor missed its terminal event; it starts a fresh stage when safe.
+- If a Reviewer/Coordinator session reached a terminal state before startup recovery, its missed decision is not yet replayed from the transcript; the stage is safely restarted. Active sessions are monitored from their durable context on completion, with the usual OpenCode limitation that `session.context` contains only messages after the last compaction.
 - Interrupted Developer tasks are made retryable but are not automatically re-executed after restart; active Developer executions continue without duplication.
 - Cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.

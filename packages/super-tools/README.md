@@ -2,64 +2,68 @@
 
 OpenCode Super Tools is an experimental team-orchestration extension for OpenCode 2.2.7.
 
-The project adds a coordinated team of AI participants to an OpenCode workspace. Each participant has a role (stored separately from model configuration), can use an explicitly selected OpenCode model or inherit the active session model, and works through its own OpenCode session.
+The extension coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are stored separately from model configuration, and each participant can use an explicitly selected model or inherit the initiating session's model.
 
-## Project goals
+## Current implementation
 
-- Create, inspect, pause, resume, and stop named agent teams.
-- Define participants with editable role instructions in `soul.md` files.
-- Select a model per participant, with an `inherit-current` option.
-- Run participants in separate OpenCode sessions and preserve session provenance.
-- Coordinate work through explicit tasks, dependencies, and completion criteria.
-- Support implementation, independent review, revision, and verification cycles.
-- Persist team state, task state, checkpoints, and an append-only event history.
-- Provide a shared activity feed, initially through the most stable available plugin interface.
-- Keep the server-side orchestration core independent from Desktop GUI and TUI presentation layers.
+- OpenCode plugin entry point using the 2.2.7 `Plugin.define` contract.
+- Durable team, task, participant-session, and audit-event storage using `context.storage`.
+- Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
+- Participant runtime that creates one OpenCode session per participant.
+- Model selection: explicit participant model, otherwise the initiating session's model when supplied.
+- Task delivery through `context.session.prompt`.
+- RPC methods: `team.create`, `team.list`, `task.create`, `participant.open`, and `participant.send`.
+- Initial unit tests for team lifecycle and persistence.
 
 ## Compatibility baseline
 
-- OpenCode version: **2.2.7** (the repository branch this work is based on).
+- OpenCode version: **2.2.7**, based on the `anthropic-cache-hints` branch.
 - Runtime: Bun / TypeScript, following the host repository conventions.
-- Target operating systems: Windows, macOS, and Linux. Windows compatibility is a first-class requirement; do not make tmux or a POSIX shell a runtime dependency.
-- Existing OpenCode sessions and model/provider configuration remain the source of truth for model availability and participant execution.
+- Target operating systems: Windows, macOS, and Linux. Windows is a first-class target; tmux and POSIX shells must not be runtime dependencies.
+- Existing OpenCode sessions and provider configuration remain the source of truth for model availability.
 
 ## Design principles
 
 1. **Role and model are separate.** A role describes behavior and responsibilities; a model describes the execution engine.
-2. **One participant, one session.** Participant messages and results must retain their originating session and task identifiers.
-3. **Orchestration is explicit.** Tasks have states, owners, dependencies, acceptance criteria, and bounded retry/iteration policies.
-4. **Recoverability is durable.** Persist checkpoints and events; on restart, reconcile persisted work with actual OpenCode sessions instead of assuming that a previously running task is still running.
-5. **Safe by default.** Reviewers are read-only unless explicitly granted more permissions. Destructive or external side effects require policy checks.
-6. **Bounded autonomy.** Teams have configurable iteration, time, and token/cost limits, plus pause, cancellation, and human approval controls.
-7. **UI is replaceable.** The orchestration core must not depend on Desktop-only or TUI-only APIs. GUI and TUI are separate clients of shared core behavior.
+2. **One participant, one session.** Participant messages and results retain their originating session and task identifiers.
+3. **Orchestration is explicit.** Tasks have states, owners, dependencies, and acceptance criteria.
+4. **Recoverability is durable.** Persist checkpoints and events; reconcile stored work with actual OpenCode sessions after restart.
+5. **Safe by default.** Reviewers should be read-only unless explicitly granted more permissions. Destructive or external side effects require policy checks.
+6. **Bounded autonomy.** Teams have iteration limits plus pause, cancellation, and human approval controls.
+7. **UI is replaceable.** The orchestration core must not depend on Desktop-only or TUI-only APIs. GUI and TUI are separate clients.
 
-## Planned architecture
+## Package layout
 
-- **Team Manager** — team and participant definitions, lifecycle, model selection.
-- **Orchestrator** — task planning, assignment, dependencies, retries, completion checks.
-- **Participant Runtime** — creates and drives isolated OpenCode sessions.
-- **Review Engine** — independent review, findings, acceptance decisions, and revision loops.
-- **Persistence** — durable team state, task state, checkpoints, and audit events.
-- **Event Bus** — normalized events for activity feeds and UI clients.
-- **Desktop GUI / TUI** — separate presentation adapters over stable host APIs.
+- `src/index.ts` — plugin entry point and service registration.
+- `src/rpc.ts` — RPC surface for team and participant operations.
+- `src/storage/state.ts` — durable typed state adapter.
+- `src/team/manager.ts` — team, participant, and task lifecycle.
+- `src/team/participant-runtime.ts` — isolated OpenCode participant sessions.
+- `src/team/manager.test.ts` — initial lifecycle and persistence tests.
+- `agents/*/soul.md` — editable role instructions.
 
-## Initial milestone
+## RPC methods
 
-The first milestone is deliberately small:
+| Method | Purpose |
+| --- | --- |
+| `team.create` | Create a team with an iteration limit |
+| `team.list` | Retrieve a team and its tasks by ID |
+| `task.create` | Add a task and acceptance criteria |
+| `participant.open` | Create or recover a participant session |
+| `participant.send` | Send role instructions and an assignment to a participant |
 
-1. Register a Super Tools plugin entry point using the OpenCode 2.2.7 plugin contract.
-2. Add validated configuration and role definitions.
-3. Create and persist a team with a developer and a read-only reviewer.
-4. Start each participant in a separate OpenCode session.
-5. Send a bounded task to the developer, collect the result, and request a reviewer assessment.
-6. Expose status and events through a stable interface that can be tested without the Desktop GUI.
+## Known limitations
 
-The first end-to-end test should demonstrate a small code change, independent review, at least one revision when findings are actionable, and a final acceptance decision.
+- The current RPC layer is an initial control surface; no Desktop panel or TUI screen is implemented yet.
+- Role files are currently passed as instruction text by the caller; automatic loading of `soul.md` is not wired in.
+- Task execution is submitted to a participant session, but result collection, reviewer loops, dependency scheduling, and completion decisions are not implemented yet.
+- Restart reconciliation and cancellation propagation still need implementation.
+- Typecheck and tests must run against the full repository before this branch is considered verified.
 
-## Development rules
+## Next milestones
 
-- Keep all Super Tools implementation in this package; avoid modifying unrelated OpenCode packages unless an integration point is demonstrably required.
-- Prefer public/stable plugin APIs. Mark experimental API usage and isolate it behind adapters.
-- Add tests for state transitions, recovery, task scheduling, and permission boundaries.
-- Do not claim a feature is supported until it has been exercised against this repository version.
-- Every implementation milestone should be typechecked and documented in its own commit or focused set of commits.
+1. Validate this package with the repository's Bun typecheck and unit-test commands.
+2. Add result collection and task state transitions.
+3. Implement developer → reviewer → coordinator review/revision loops.
+4. Add dependency-aware scheduling, recovery, cancellation, and audit views.
+5. Add separate Desktop GUI and TUI adapters.

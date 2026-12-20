@@ -1,8 +1,5 @@
-imp
-
-  listEvents(teamID: string): Promise<AuditEvent[]> {
-    return this.store.listEvents(teamID)
-  }ort type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
+import type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
+import { StateStore } from "../storage/state.js"
 import { StateStore } from "../storage/state.js"
 
 export interface CreateTeamInput {
@@ -158,6 +155,10 @@ export class TeamManager {
     return this.store.listTasks(teamID)
   }
 
+  listEvents(teamID: string): Promise<AuditEvent[]> {
+    return this.store.listEvents(teamID)
+  }
+
   async startTask(teamID: string, taskID: string): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "pending" && task.status !== "ready" && task.status !== "failed") {
@@ -196,7 +197,9 @@ export class TeamManager {
       attempts: task.attempts + 1,
       startedAt: now,
       finishedAt: undefined,
-      review: undefined,\n      reviewerID: undefined,\n      reviewerSessionID: undefined,
+      review: undefined,
+      reviewerID: undefined,
+      reviewerSessionID: undefined,
       updatedAt: now,
     }
     await this.store.saveTask(updated)

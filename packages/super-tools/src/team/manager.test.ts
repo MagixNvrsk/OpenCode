@@ -70,6 +70,9 @@ describe("TeamManager", () => {
   it("runs a task through result submission and reviewer approval", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Review flow" })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
     const task = await manager.createTask(team.id, {
       title: "Implement feature",
       description: "Build and test the feature.",
@@ -85,6 +88,7 @@ describe("TeamManager", () => {
     expect(submitted.result).toBe("Implemented; tests passed.")
 
     const rejected = await manager.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer",
       approved: false,
       feedback: "Add an edge-case test.",
     })
@@ -94,7 +98,7 @@ describe("TeamManager", () => {
     const restarted = await manager.startTask(team.id, task.id)
     expect(restarted.attempts).toBe(2)
     const secondResult = await manager.submitTaskResult(team.id, task.id, "Edge-case test added.")
-    expect((await manager.reviewTask(team.id, task.id, { approved: true })).status).toBe("completed")
+    expect((await manager.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })).status).toBe("completed")
     expect(secondResult.result).toBe("Edge-case test added.")
   })
 

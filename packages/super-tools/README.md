@@ -18,7 +18,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Automatic assistant-text collection from OpenCode session execution/content events.
 - Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
 - Reviewer decisions use a strict JSON contract; rejected work is sent back to the developer with the review feedback.
-- Exhausted tasks are blocked when the configured iteration limit is reached.
+- Exhausted tasks are blocked when the configured iteration limit is reached.\n- After every task passes review, a separate Coordinator session synthesizes the evidence and decides between completed and needs-attention.\n- The team is marked completed only after a valid Coordinator completion decision; unresolved items keep it running and are recorded for human follow-up.
 - Execution failures, interruptions, and review-start/parse failures are recorded in the audit log.
 - RPC control surface for teams, participants, and tasks, including `task.execute`.
 
@@ -71,7 +71,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - No Desktop panel or TUI screen yet.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection captures assistant text blocks from the session event stream. Tool output and reasoning are intentionally excluded from the task result.
-- The autonomous Coordinator completion/synthesis stage is not implemented yet.
+- The Coordinator does not yet create and assign follow-up tasks automatically; `needs_attention` is an explicit human escalation point.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - Restart reconciliation, cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.

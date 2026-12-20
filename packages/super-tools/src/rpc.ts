@@ -93,10 +93,11 @@ const taskReviewInput = {
   properties: {
     teamID: { type: "string", minLength: 1 },
     taskID: { type: "string", minLength: 1 },
+    reviewerID: { type: "string", minLength: 1 },
     approved: { type: "boolean" },
     feedback: { type: "string" },
   },
-  required: ["teamID", "taskID", "approved"],
+  required: ["teamID", "taskID", "reviewerID", "approved"],
   additionalProperties: false,
 } as const
 
@@ -158,7 +159,7 @@ type TaskCreateArgs = {
 }
 type TaskIDArgs = { teamID: string; taskID: string }
 type TaskResultArgs = TaskIDArgs & { result: string }
-type TaskReviewArgs = TaskIDArgs & { approved: boolean; feedback?: string }
+type TaskReviewArgs = TaskIDArgs & { reviewerID: string; approved: boolean; feedback?: string }
 type ParticipantOpenArgs = { teamID: string; participantID: string; sourceSessionID?: string }
 type ParticipantSendArgs = ParticipantOpenArgs & { instructions: string; task: string }
 

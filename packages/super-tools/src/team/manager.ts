@@ -389,6 +389,8 @@ export class TeamManager {
     for (const team of teams) {
       if (team.status !== "running" && team.status !== "paused") continue
       const tasks = await this.store.listTasks(team.id)
+      let teamInterruptedTasks = 0
+      let teamPreservedTasks = 0
       for (const task of tasks) {
         if (task.status !== "running") continue
         const participant = team.participants.find((item) => item.id === task.assigneeID)
@@ -397,6 +399,7 @@ export class TeamManager {
           : false
         if (active) {
           preservedTasks++
+          teamPreservedTasks++
           continue
         }
         await this.failTask(
@@ -405,12 +408,11 @@ export class TeamManager {
           "OpenCode restarted while this task was running; retry it to resume work.",
         )
         interruptedTasks++
+        teamInterruptedTasks++
       }
       await this.event(team.id, "team.restart_reconciled", {
-        interruptedTasks: tasks.filter((task) => task.status === "running").length -
-          tasks.filter((task) => task.status === "running" && team.status === "running" &&
-            !!team.participants.find((participant) => participant.id === task.assigneeID)?.sessionID).length +
-          0,
+        interruptedTasks: teamInterruptedTasks,
+        preservedTasks: teamPreservedTasks,
         coordinatorSessionPreserved: !!team.coordinatorSessionID,
         reviewTasksRequireAttention: tasks.filter((task) => task.status === "review").length,
       })

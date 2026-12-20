@@ -216,6 +216,41 @@ export class TeamManager {
     return undefined
   }
 
+  async attachCoordinatorSession(teamID: string, sessionID: string): Promise<TeamRecord> {
+    const team = await this.get(teamID)
+    if (team.status !== "running") throw new Error(`Cannot start coordinator while team is ${team.status}`)
+    if (team.coordinatorSessionID) throw new Error("A coordinator session is already assigned to this team")
+    const updated = { ...team, coordinatorSessionID: sessionID, updatedAt: Date.now() }
+    await this.store.saveTeam(updated)
+    await this.event(teamID, "team.coordinator_session_attached", { sessionID })
+    return updated
+  }
+
+  async findCoordinatorTeamBySession(sessionID: string): Promise<TeamRecord | undefined> {
+    return (await this.store.listTeams()).find(
+      (team) => team.coordinatorSessionID === sessionID && team.status === "running",
+    )
+  }
+
+  async recordCoordinatorOutcome(
+    teamID: string,
+    outcome: "completed" | "needs_attention",
+    report: string,
+  ): Promise<TeamRecord> {
+    assertNonEmpty(report, "Coordinator report")
+    const team = await this.get(teamID)
+    if (team.status !== "running") throw new Error(`Cannot record coordinator outcome for a ${team.status} team`)
+    const updated = { ...team, coordinatorOutcome: outcome, finalReport: report.trim(), updatedAt: Date.now() }
+    await this.store.saveTeam(updated)
+    await this.event(
+      teamID,
+      outcome === "completed" ? "team.coordinator_completed" : "team.coordinator_needs_attention",
+      { outcome, reportLength: report.trim().length },
+    )
+    if (outcome === "completed") return this.setStatus(teamID, "completed")
+    return updated
+  }
+
   async attachReviewSession(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot attach a reviewer session to a task in ${task.status} state`)

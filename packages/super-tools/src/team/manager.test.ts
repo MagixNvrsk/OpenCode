@@ -259,6 +259,28 @@ describe("TeamManager", () => {
     )).toBe(true)
   })
 
+  it("releases a Coordinator session after escalation without follow-up tasks", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Coordinator retry after escalation" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coord_first_pass")
+
+    await manager.recordCoordinatorOutcome(
+      team.id,
+      "needs_attention",
+      "A human decision is required.",
+    )
+    const released = await manager.releaseCoordinatorSession(
+      team.id,
+      "coord_first_pass",
+      "needs_attention_without_followups",
+    )
+    expect(released.coordinatorSessionID).toBeUndefined()
+
+    await manager.attachCoordinatorSession(team.id, "coord_second_pass")
+    expect((await manager.findCoordinatorTeamBySession("coord_second_pass"))?.id).toBe(team.id)
+  })
+
   it("accepts Coordinator follow-ups once and schedules them for a developer", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Coordinator follow-up", iterationLimit: 3 })

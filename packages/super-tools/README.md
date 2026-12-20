@@ -21,6 +21,8 @@ The package coordinates independent AI participants through separate OpenCode se
 - Exhausted tasks are blocked when the configured iteration limit is reached.
 - After every task passes review, a separate Coordinator session synthesizes the evidence and decides between completed and needs-attention.
 - The team is marked completed only after a valid Coordinator completion decision; unresolved items keep it running and are recorded for human follow-up.
+- Coordinator can propose up to 10 bounded follow-up tasks; they are assigned to a Developer, executed one at a time, independently reviewed, and then included in a fresh Coordinator synthesis pass.
+- Coordinator-generated task retries obey the same per-task iteration limit; exhausted tasks become blocked.
 - Execution failures, interruptions, and orchestration failures are recorded in the audit log.
 - RPC control surface for teams, participants, and tasks, including `task.execute`.
 
@@ -76,7 +78,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - No Desktop panel or TUI screen yet.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection captures assistant text blocks from the session event stream. Tool output and reasoning are intentionally excluded from task results.
-- The Coordinator does not yet create and assign follow-up tasks automatically; `needs_attention` is an explicit human escalation point.
+- Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
 - Restart reconciliation, cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
@@ -86,6 +88,6 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 1. Validate the package with repository typecheck and unit-test commands.
 2. Confirm event content-update semantics and add end-to-end orchestration tests.
-3. Add automatic follow-up task proposals/assignment and richer human approval controls.
-4. Add dependency scheduling, restart recovery, cancellation, and timeout handling.
-5. Add separate Desktop GUI and TUI adapters.
+3. Add dependency-aware scheduling for initial task plans and richer human approval controls.
+4. Add restart recovery, cancellation, and timeout handling.
+5. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

@@ -90,6 +90,30 @@ describe("TeamManager", () => {
     expect((await manager.listEvents(team.id)).some((event) => event.type === "team.restart_reconciled")).toBe(true)
   })
 
+  it("preserves a running task when its OpenCode session is still active", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Live session recovery" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "live_developer_session")
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Continue active work",
+      description: "The session is still executing after restart.",
+      assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+
+    const result = await manager.recoverAfterRestart(async (sessionID) => sessionID === "live_developer_session")
+    expect(result.interruptedTasks).toBe(0)
+    expect(result.preservedTasks).toBe(1)
+    expect((await manager.getTask(team.id, task.id)).status).toBe("running")
+    expect((await manager.listEvents(team.id)).some((event) =>
+      event.type === "team.restart_reconciled" && event.payload.preservedTasks === 1,
+    )).toBe(true)
+  })
+
   it("runs a task through result submission and reviewer approval", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Review flow" })

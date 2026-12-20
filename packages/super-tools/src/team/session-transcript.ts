@@ -17,7 +17,7 @@ export function extractSessionAssistantText(messages: readonly unknown[], after?
         typeof (part as { text?: unknown }).text === "string",
       )
       .map((part) => part.text)
-      .join("")
+      .join("\n\n")
       .trim()
     return text ? [{ created: typeof created === "number" ? created : index, index, text }] : []
   })

@@ -3,11 +3,13 @@ import { registerSuperToolsRpc } from "./rpc.js"
 import { StateStore } from "./storage/state.js"
 import { ParticipantRuntime } from "./team/participant-runtime.js"
 import { TeamManager } from "./team/manager.js"
+import { monitorParticipantSessions } from "./team/session-monitor.js"
 
 export { registerSuperToolsRpc } from "./rpc.js"
 export { TeamManager } from "./team/manager.js"
 export { ParticipantRuntime } from "./team/participant-runtime.js"
 export { StateStore } from "./storage/state.js"
+export { monitorParticipantSessions } from "./team/session-monitor.js"
 export type {
   AuditEvent,
   ParticipantDefinition,
@@ -20,8 +22,7 @@ export type {
 
 /**
  * OpenCode Super Tools plugin entry point.
- * The plugin registers its RPC surface during setup; the UI can be added as
- * a separate client without changing orchestration services.
+ * The UI can be added as a separate client without changing orchestration services.
  */
 const SuperTools = Plugin.define({
   id: "super-tools",
@@ -30,6 +31,7 @@ const SuperTools = Plugin.define({
     const teams = new TeamManager(store)
     const participants = new ParticipantRuntime(context, teams)
     await registerSuperToolsRpc(context, teams, participants)
+    return monitorParticipantSessions(context, teams)
   },
 })
 

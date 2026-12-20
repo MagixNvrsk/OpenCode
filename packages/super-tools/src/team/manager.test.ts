@@ -110,6 +110,29 @@ describe("TeamManager", () => {
     expect(secondResult.result).toBe("Edge-case test added.")
   })
 
+  it("finds the running task for a participant session and records execution failure", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Session mapping" })
+    await manager.addParticipant(team.id, {
+      id: "developer",
+      name: "Developer",
+      role: "developer",
+      soulPath: "agents/developer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "session_dev")
+    const task = await manager.createTask(team.id, {
+      title: "Implement",
+      description: "Do work",
+      assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+
+    const match = await manager.findRunningTaskBySession("session_dev")
+    expect(match?.task.id).toBe(task.id)
+    expect((await manager.failTask(team.id, task.id, "Provider error")).status).toBe("failed")
+    expect((await manager.getTask(team.id, task.id)).error).toBe("Provider error")
+  })
+
   it("does not start a task before its dependencies are completed", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Dependencies" })

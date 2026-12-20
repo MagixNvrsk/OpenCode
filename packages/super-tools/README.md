@@ -15,7 +15,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
 - Dependency checks and per-participant single-running-task guard.
 - Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
-- Automatic assistant-text collection from OpenCode session execution/content events.
+- Automatic assistant-text collection from current OpenCode `session.text.started` / `session.text.ended` events, preserving message and text-block order.
 - Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
 - Reviewer decisions use a strict JSON contract; rejected work is sent back to the developer with the review feedback.
 - Exhausted tasks are blocked when the configured iteration limit is reached.
@@ -77,7 +77,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 - No Desktop panel or TUI screen yet.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
-- Automatic collection captures assistant text blocks from the session event stream. OpenCode's `session.message.content.updated` event carries the current full assistant content array (the projection replaces the stored parts), so the monitor safely replaces each message snapshot rather than appending deltas. Tool output and reasoning are intentionally excluded from task results.
+- Automatic collection uses the current durable `session.text.started` / `session.text.ended` lifecycle. `session.message.content.updated` is retained only as a legacy replay fallback; current OpenCode marks it replay-only. Text blocks are ordered by message creation and ordinal. Tool output and reasoning are intentionally excluded from task results.
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.

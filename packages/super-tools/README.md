@@ -9,15 +9,17 @@ The package coordinates independent AI participants through separate OpenCode se
 - OpenCode plugin entry point using the 2.2.7 `Plugin.define` contract.
 - Durable team, task, participant-session, and audit-event storage using `context.storage`.
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
-- One OpenCode session per participant, with explicit or inherited model selection.
+- One OpenCode session per developer participant, with explicit or inherited model selection.
 - Task delivery through `context.session.prompt`.
 - Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
 - Dependency checks and per-participant single-running-task guard.
-- Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.\n- Automatic Developer → Reviewer → Developer revision loop with a separate task-bound reviewer session.\n- Reviewer decisions use a strict JSON contract; rejected work returns to the developer with the review feedback.\n- Exhausted tasks are blocked when the configured iteration limit is reached.
+- Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
 - Automatic assistant-text collection from OpenCode session execution/content events.
-- Execution failures and interruptions are recorded against the assigned task.
-- Audit events for task start, result submission, review decisions, and execution failures.
+- Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
+- Reviewer decisions use a strict JSON contract; rejected work is sent back to the developer with the review feedback.
+- Exhausted tasks are blocked when the configured iteration limit is reached.
+- Execution failures, interruptions, and review-start/parse failures are recorded in the audit log.
 - RPC control surface for teams, participants, and tasks, including `task.execute`.
 
 ## RPC methods
@@ -45,7 +47,7 @@ The package coordinates independent AI participants through separate OpenCode se
 ## Design principles
 
 1. **Role and model are separate.** A role describes behavior and responsibilities; a model describes the execution engine.
-2. **One participant, one session.** Participant messages and results retain their originating session and task identifiers.
+2. **Participant sessions are isolated.** Developer work and each review run have separate OpenCode session IDs linked to the task.
 3. **Orchestration is explicit.** Tasks have states, owners, dependencies, and acceptance criteria.
 4. **Recoverability is durable.** Persist checkpoints and events; reconcile stored work with actual OpenCode sessions after restart.
 5. **Safe by default.** Reviewers should be read-only unless explicitly granted more permissions. Destructive or external side effects require policy checks.
@@ -58,9 +60,10 @@ The package coordinates independent AI participants through separate OpenCode se
 - `src/rpc.ts` — RPC surface.
 - `src/storage/state.ts` — durable typed state adapter.
 - `src/team/manager.ts` — team, participant, task, and review lifecycle.
-- `src/team/participant-runtime.ts` — isolated OpenCode participant sessions.
-- `src/team/session-monitor.ts` — event-driven result collection.
-- `src/team/manager.test.ts` — lifecycle and persistence tests.
+- `src/team/participant-runtime.ts` — isolated OpenCode participant sessions and reviewer execution.
+- `src/team/session-monitor.ts` — event-driven result collection and autonomous review/revision loop.
+- `src/team/reviewer-decision.ts` — strict reviewer decision parser.
+- `src/team/manager.test.ts` and `src/team/reviewer-decision.test.ts` — lifecycle and parser tests.
 - `agents/*/soul.md` — editable role instructions.
 
 ## Known limitations
@@ -68,14 +71,15 @@ The package coordinates independent AI participants through separate OpenCode se
 - No Desktop panel or TUI screen yet.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection captures assistant text blocks from the session event stream. Tool output and reasoning are intentionally excluded from the task result.
-- The autonomous Developer → Reviewer → Developer revision loop is implemented; the Coordinator completion/synthesis stage is not implemented yet.\n- Reviewer execution or malformed decisions are recorded in the audit log; affected tasks remain in review for manual intervention.
+- The autonomous Coordinator completion/synthesis stage is not implemented yet.
+- If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - Restart reconciliation, cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 
 ## Next milestones
 
 1. Validate the package with repository typecheck and unit-test commands.
-2. Implement the autonomous developer → reviewer → coordinator review/revision loop.
-3. Load role instructions from `soul.md` automatically.
+2. Add the Coordinator completion/synthesis stage and explicit human escalation paths.
+3. Confirm event content-update semantics and add end-to-end orchestration tests.
 4. Add dependency scheduling, restart recovery, cancellation, and timeout handling.
 5. Add separate Desktop GUI and TUI adapters.

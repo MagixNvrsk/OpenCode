@@ -178,6 +178,9 @@ export class TeamManager {
       )
       if (active) throw new Error(`Participant already has a running task: ${active.id}`)
     }
+    if (team.status === "idle" || team.status === "failed") {
+      await this.setStatus(teamID, "running")
+    }
     const now = Date.now()
     const updated: TaskRecord = {
       ...task,

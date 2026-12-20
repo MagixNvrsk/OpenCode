@@ -245,10 +245,14 @@ export class TeamManager {
     teamID: string,
     outcome: "completed" | "needs_attention",
     report: string,
+    expectedSessionID?: string,
   ): Promise<TeamRecord> {
     assertNonEmpty(report, "Coordinator report")
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot record coordinator outcome for a ${team.status} team`)
+    if (expectedSessionID && team.coordinatorSessionID !== expectedSessionID) {
+      throw new Error("Coordinator session is no longer assigned to this team")
+    }
     const updated = { ...team, coordinatorOutcome: outcome, finalReport: report.trim(), updatedAt: Date.now() }
     await this.store.saveTeam(updated)
     await this.event(
@@ -468,10 +472,13 @@ export class TeamManager {
   async reviewTask(
     teamID: string,
     taskID: string,
-    input: { reviewerID: string; approved: boolean; feedback?: string },
+    input: { reviewerID: string; approved: boolean; feedback?: string; expectedSessionID?: string },
   ): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot review a task in ${task.status} state`)
+    if (input.expectedSessionID && task.reviewerSessionID !== input.expectedSessionID) {
+      throw new Error("Reviewer session is no longer assigned to this task")
+    }
     const team = await this.get(teamID)
     const reviewer = team.participants.find((item) => item.id === input.reviewerID)
     if (!reviewer || reviewer.role !== "reviewer") throw new Error("Only a reviewer participant can review tasks")

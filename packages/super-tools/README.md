@@ -77,7 +77,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 - No Desktop panel or TUI screen yet.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
-- Automatic collection captures assistant text blocks from the session event stream. Tool output and reasoning are intentionally excluded from task results.
+- Automatic collection captures assistant text blocks from the session event stream. OpenCode's `session.message.content.updated` event carries the current full assistant content array (the projection replaces the stored parts), so the monitor safely replaces each message snapshot rather than appending deltas. Tool output and reasoning are intentionally excluded from task results.
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.

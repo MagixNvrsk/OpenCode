@@ -1,11 +1,11 @@
 import type { Plugin } from "@opencode/plugin"
-import { parseReviewerDecision } from "./reviewer-decision.js"
+import { parseReviewerDecision } from "./reviewer-decision.js"\nimport { parseCoordinatorDecision } from "./coordinator-decision.js"
 import type { ParticipantRuntime } from "./participant-runtime.js"
 import type { TeamManager } from "./manager.js"
 
 type ExecutionMode =
   | { kind: "task"; teamID: string; taskID: string }
-  | { kind: "review"; teamID: string; taskID: string; reviewerID: string }
+  | { kind: "review"; teamID: string; taskID: string; reviewerID: string }\n  | { kind: "coordinator"; teamID: string }
 
 /**
  * Collects assistant text from OpenCode session events and drives the
@@ -50,6 +50,12 @@ export function monitorParticipantSessions(
               taskID: review.task.id,
               reviewerID: review.reviewerID,
             })
+            buffers.set(sessionID, new Map())
+            continue
+          }
+          const coordinator = await teams.findCoordinatorTeamBySession(sessionID)
+          if (coordinator) {
+            modes.set(sessionID, { kind: "coordinator", teamID: coordinator.id })
             buffers.set(sessionID, new Map())
           } else {
             modes.delete(sessionID)
@@ -108,6 +114,31 @@ export function monitorParticipantSessions(
             continue
           }
 
+          if (mode.kind === "coordinator") {
+            if (!result) {
+              await teams.recordEvent(mode.teamID, "team.coordinator_result_missing", {
+                sessionID,
+              })
+              continue
+            }
+            try {
+              const decision = parseCoordinatorDecision(result)
+              const report = [
+                decision.summary,
+                ...(decision.unresolvedItems.length
+                  ? ["Unresolved items:", ...decision.unresolvedItems.map((item) => `- ${item}`)]
+                  : []),
+              ].join("\\n\\n")
+              await teams.recordCoordinatorOutcome(mode.teamID, decision.outcome, report)
+            } catch (error) {
+              await teams.recordEvent(mode.teamID, "team.coordinator_parse_failed", {
+                sessionID,
+                error: error instanceof Error ? error.message : String(error),
+              })
+            }
+            continue
+          }
+
           if (!result) {
             await teams.recordEvent(mode.teamID, "task.review_result_missing", {
               taskID: mode.taskID,
@@ -123,6 +154,19 @@ export function monitorParticipantSessions(
               approved: decision.approved,
               feedback: decision.feedback,
             })
+            if (decision.approved) {
+              const remaining = await teams.listTasks(mode.teamID)
+              if (remaining.length > 0 && remaining.every((item) => item.status === "completed")) {
+                void participants.executeCoordinator({
+                  teamID: mode.teamID,
+                  sourceSessionID: sessionID,
+                }).catch(async (error) => {
+                  await teams.recordEvent(mode.teamID, "team.coordinator_start_failed", {
+                    error: error instanceof Error ? error.message : String(error),
+                  })
+                })
+              }
+            }
             if (!decision.approved) {
               const team = await teams.get(mode.teamID)
               if (reviewed.attempts >= team.iterationLimit) {
@@ -163,7 +207,7 @@ export function monitorParticipantSessions(
             ? event.data.error.message
             : "Participant session was interrupted"
           await teams.failTask(mode.teamID, mode.taskID, message)
-        } else {
+        } else if (mode.kind === "review") {
           await teams.recordEvent(mode.teamID, "task.review_execution_failed", {
             taskID: mode.taskID,
             reviewerID: mode.reviewerID,
@@ -171,6 +215,12 @@ export function monitorParticipantSessions(
               ? event.data.error.message
               : "Reviewer session was interrupted",
           }, mode.taskID)
+        } else {
+          await teams.recordEvent(mode.teamID, "team.coordinator_execution_failed", {
+            error: event.type === "session.execution.failed"
+              ? event.data.error.message
+              : "Coordinator session was interrupted",
+          })
         }
       }
     } catch {

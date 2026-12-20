@@ -35,6 +35,10 @@ export interface TaskRecord {
   dependsOn: string[]
   acceptanceCriteria: string[]
   attempts: number
+  result?: string
+  review?: { approved: boolean; feedback: string; reviewedAt: number }
+  startedAt?: number
+  finishedAt?: number
   createdAt: number
   updatedAt: number
 }

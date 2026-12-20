@@ -240,9 +240,11 @@ export class ParticipantRuntime {
       "If evidence is insufficient, contradictory, or leaves unresolved work, return needs_attention.",
       "Do not invent test results or claim checks that were not reported.",
       "Return ONLY one JSON object with exactly these fields:",
-      '{"outcome":"completed"|"needs_attention","summary":"string","unresolvedItems":["string"]}',
-      "For completed, unresolvedItems must be an empty array.",
-      "For needs_attention, list concrete unresolved items and the human action needed.",
+      '{"outcome":"completed"|"needs_attention","summary":"string","unresolvedItems":["string"],"followUpTasks":[{"title":"string","description":"string","acceptanceCriteria":["string"]}]}',
+      "For completed, unresolvedItems and followUpTasks must both be empty arrays.",
+      "For needs_attention, list concrete unresolved items. When work can safely be completed by the Developer, propose up to 10 small, testable followUpTasks with observable acceptance criteria.",
+      "Do not propose duplicate tasks or tasks that require unavailable permissions, external side effects, or human-only decisions.",
+      "If a follow-up needs a human decision or cannot be assigned safely, leave followUpTasks empty and explain the required action in unresolvedItems.",
       "Do not wrap the JSON in prose.",
     ].join("\n")
 

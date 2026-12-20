@@ -110,6 +110,32 @@ describe("TeamManager", () => {
     expect(secondResult.result).toBe("Edge-case test added.")
   })
 
+  it("prevents one participant from running multiple tasks at once", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Single task per participant" })
+    await manager.addParticipant(team.id, {
+      id: "developer",
+      name: "Developer",
+      role: "developer",
+      soulPath: "agents/developer/soul.md",
+    })
+    const first = await manager.createTask(team.id, {
+      title: "First task",
+      description: "",
+      assigneeID: "developer",
+    })
+    const second = await manager.createTask(team.id, {
+      title: "Second task",
+      description: "",
+      assigneeID: "developer",
+    })
+    await manager.startTask(team.id, first.id)
+    await expect(manager.startTask(team.id, second.id)).rejects.toThrow(
+      `Participant already has a running task: ${first.id}`,
+    )
+    expect((await manager.get(team.id)).status).toBe("running")
+  })
+
   it("finds the running task for a participant session and records execution failure", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Session mapping" })

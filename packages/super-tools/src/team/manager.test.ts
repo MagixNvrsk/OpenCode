@@ -208,7 +208,6 @@ describe("TeamManager", () => {
     await manager.addParticipant(team.id, {
       id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
     })
-    await manager.attachSession(team.id, "reviewer", "review_session")
     const task = await manager.createTask(team.id, {
       title: "Review this", description: "Check the submitted result.", assigneeID: "developer",
     })

@@ -200,6 +200,39 @@ export class TeamManager {
     return updated
   }
 
+  async findReviewTaskBySession(sessionID: string): Promise<{ teamID: string; task: TaskRecord; reviewerID: string } | undefined> {
+    for (const team of await this.store.listTeams()) {
+      const reviewer = team.participants.find((item) => item.sessionID === sessionID && item.role === "reviewer")
+      if (!reviewer) continue
+      const task = (await this.store.listTasks(team.id)).find((item) => item.status === "review")
+      if (task) return { teamID: team.id, task, reviewerID: reviewer.id }
+    }
+    return undefined
+  }
+
+  async recordEvent(teamID: string, type: string, payload: Record<string, unknown>, taskID?: string): Promise<void> {
+    await this.event(teamID, type, payload, taskID)
+  }
+
+  async blockTask(teamID: string, taskID: string, reason: string): Promise<TaskRecord> {
+    assertNonEmpty(reason, "Task block reason")
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "review" && task.status !== "ready") {
+      throw new Error(`Cannot block a task in ${task.status} state`)
+    }
+    const now = Date.now()
+    const updated: TaskRecord = {
+      ...task,
+      status: "blocked",
+      error: reason.trim(),
+      finishedAt: now,
+      updatedAt: now,
+    }
+    await this.store.saveTask(updated)
+    await this.event(teamID, "task.blocked", { taskID, reason: reason.trim() }, taskID)
+    return updated
+  }
+
   async findRunningTaskBySession(sessionID: string): Promise<{ teamID: string; task: TaskRecord } | undefined> {
     for (const team of await this.store.listTeams()) {
       const participant = team.participants.find((item) => item.sessionID === sessionID)
@@ -272,7 +305,7 @@ export class TeamManager {
     return updated
   }
 
-  private async event(teamID: string, type: string, payload: Record<string, unknown>): Promise<void> {
+  private async event(teamID: string, type: string, payload: Record<string, unknown>, taskID?: string): Promise<void> {
     const event: AuditEvent = {
       id: `event_${crypto.randomUUID()}`,
       teamID,

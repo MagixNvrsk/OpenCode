@@ -25,6 +25,9 @@ The package coordinates independent AI participants through separate OpenCode se
 - Coordinator-generated task retries obey the same per-task iteration limit; exhausted tasks become blocked.
 - Execution failures, interruptions, and orchestration failures are recorded in the audit log.
 - Startup recovery reconciles running Developer tasks and inspects persisted Developer/Reviewer/Coordinator sessions using OpenCode `Session.Info` busy/idle timestamps.
+- Active Developer, Reviewer, and Coordinator executions are preserved without launching duplicate work; terminal Developer executions become retryable, while terminal Reviewer/Coordinator decisions are recovered from their persisted assistant-text transcripts when possible.
+- Reviewer transcript recovery validates the current task assignment and reviewer session ID before applying a decision; stale decisions from replaced Reviewer sessions are rejected.
+- Coordinator transcript recovery validates session ownership before applying an outcome or accepting follow-up tasks; recovered follow-ups remain bounded and are executed sequentially.
 - Still-active Developer executions are preserved and seeded into the event monitor; missing or terminal Developer sessions become retryable failed tasks.
 - Active Reviewer and Coordinator sessions are preserved and seeded into the event monitor, even when their execution-start event predates plugin subscription.
 - Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
@@ -73,6 +76,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - `src/team/participant-runtime.ts` — isolated OpenCode participant, reviewer, and coordinator sessions.
 - `src/team/session-monitor.ts` — event-driven result collection, active-session seeding, and autonomous orchestration.
 - `src/team/session-activity.ts` — OpenCode session busy/idle activity detection.
+- `src/team/session-transcript.ts` — ordered assistant-text extraction for terminal-session recovery.
 - `src/team/reviewer-decision.ts` — strict reviewer decision parser.
 - `src/team/coordinator-decision.ts` — strict coordinator outcome parser.
 - `src/team/*.test.ts` — lifecycle and decision parser tests.
@@ -86,15 +90,14 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
-- If a Reviewer/Coordinator session reached a terminal state before startup recovery, its missed decision is not yet replayed from the transcript; the stage is safely restarted. Active sessions are monitored from their durable context on completion, with the usual OpenCode limitation that `session.context` contains only messages after the last compaction.
+- Transcript replay is best-effort: OpenCode `session.context` exposes only messages after the latest compaction boundary. If the required Reviewer/Coordinator decision is absent, malformed, or inaccessible, the plugin safely starts a replacement stage (except a Coordinator escalation that explicitly requires human attention and has no follow-up tasks).
 - Interrupted Developer tasks are made retryable but are not automatically re-executed after restart; active Developer executions continue without duplication.
 - Cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 
 ## Next milestones
 
-1. Validate the package with repository typecheck and unit-test commands.
-2. Confirm event content-update semantics and add end-to-end orchestration tests.
-3. Add dependency-aware scheduling for initial task plans and richer human approval controls.
-4. Add cancellation propagation and timeout handling.
-5. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.
+1. Add end-to-end orchestration tests for restart recovery, transcript replay, and event ordering.
+2. Add dependency-aware scheduling for initial task plans and richer human approval controls.
+3. Add cancellation propagation and timeout handling.
+4. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

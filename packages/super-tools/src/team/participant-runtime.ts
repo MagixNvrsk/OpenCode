@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises"
+import { resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { Plugin } from "@opencode/plugin"
 import type { ParticipantDefinition } from "../storage/state.js"
 import { TeamManager } from "../team/manager.js"
@@ -56,7 +59,7 @@ export class ParticipantRuntime {
     teamID: string
     taskID: string
     sourceSessionID?: string
-    instructions: string
+    instructions?: string
   }): Promise<{ sessionID: string; taskID: string }> {
     const task = await this.teams.getTask(input.teamID, input.taskID)
     if (!task.assigneeID) throw new Error("Task must have an assignee before execution")
@@ -65,6 +68,8 @@ export class ParticipantRuntime {
       participantID: task.assigneeID,
       sourceSessionID: input.sourceSessionID,
     })
+    const participant = this.requireParticipant((await this.teams.get(input.teamID)).participants, task.assigneeID)
+    const instructions = input.instructions?.trim() || await this.loadInstructions(participant.soulPath)
     await this.teams.startTask(input.teamID, input.taskID)
     const assignment = [
       `Task: ${task.title}`,
@@ -78,7 +83,7 @@ export class ParticipantRuntime {
         teamID: input.teamID,
         participantID: task.assigneeID,
         sourceSessionID: input.sourceSessionID,
-        instructions: input.instructions,
+        instructions,
         task: assignment,
       })
       return { sessionID, taskID: task.id }
@@ -128,6 +133,14 @@ export class ParticipantRuntime {
     })
 
     return { sessionID }
+  }
+
+  private async loadInstructions(soulPath: string): Promise<string> {
+    const packageRoot = fileURLToPath(new URL("../../", import.meta.url))
+    const path = resolve(packageRoot, soulPath)
+    const instructions = await readFile(path, "utf8")
+    if (!instructions.trim()) throw new Error(`Participant instructions are empty: ${soulPath}`)
+    return instructions.trim()
   }
 
   private requireParticipant(

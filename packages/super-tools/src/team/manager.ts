@@ -376,14 +376,29 @@ export class TeamManager {
    * Reconciles interrupted Developer work at plugin startup. Reviewer and
    * Coordinator session assignments are preserved for runtime liveness checks.
    */
-  async recoverAfterRestart(): Promise<{ teams: number; interruptedTasks: number; releasedCoordinatorSessions: number }> {
+  /**
+   * Reconciles executing tasks against the host's session liveness check.
+   * Without a checker, running tasks are conservatively made retryable.
+   */
+  async recoverAfterRestart(
+    isSessionActive?: (sessionID: string) => Promise<boolean>,
+  ): Promise<{ teams: number; interruptedTasks: number; preservedTasks: number; releasedCoordinatorSessions: number }> {
     const teams = await this.store.listTeams()
     let interruptedTasks = 0
+    let preservedTasks = 0
     for (const team of teams) {
       if (team.status !== "running" && team.status !== "paused") continue
       const tasks = await this.store.listTasks(team.id)
       for (const task of tasks) {
         if (task.status !== "running") continue
+        const participant = team.participants.find((item) => item.id === task.assigneeID)
+        const active = team.status === "running" && !!participant?.sessionID && !!isSessionActive
+          ? await isSessionActive(participant.sessionID)
+          : false
+        if (active) {
+          preservedTasks++
+          continue
+        }
         await this.failTask(
           team.id,
           task.id,
@@ -392,12 +407,15 @@ export class TeamManager {
         interruptedTasks++
       }
       await this.event(team.id, "team.restart_reconciled", {
-        interruptedTasks: tasks.filter((task) => task.status === "running").length,
+        interruptedTasks: tasks.filter((task) => task.status === "running").length -
+          tasks.filter((task) => task.status === "running" && team.status === "running" &&
+            !!team.participants.find((participant) => participant.id === task.assigneeID)?.sessionID).length +
+          0,
         coordinatorSessionPreserved: !!team.coordinatorSessionID,
         reviewTasksRequireAttention: tasks.filter((task) => task.status === "review").length,
       })
     }
-    return { teams: teams.length, interruptedTasks, releasedCoordinatorSessions: 0 }
+    return { teams: teams.length, interruptedTasks, preservedTasks, releasedCoordinatorSessions: 0 }
   }
 
   async findRunningTaskBySession(sessionID: string): Promise<{ teamID: string; task: TaskRecord } | undefined> {

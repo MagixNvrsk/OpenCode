@@ -4604,6 +4604,7 @@ declare module "opencode:plugin" {
   export type VoiceWebRTCTransport = {
     type: "webrtc"
     sdp: string
+    interaction?: string | null
   }
 
   export type VoiceWebRTCTransportInput = {
@@ -4617,6 +4618,7 @@ declare module "opencode:plugin" {
     url: string
     token: string
     expiresAt: number | "Infinity" | "-Infinity" | "NaN"
+    interaction?: string | null
   }
 
   export type VoiceWebSocketTransportInput = {

@@ -198,4 +198,30 @@ describe("TeamManager", () => {
     )
     expect((await manager.getTask(team.id, task.id)).status).toBe("ready")
   })
+
+  it("finds review work by the dedicated reviewer session and can block exhausted work", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Reviewer mapping", iterationLimit: 1 })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await manager.attachSession(team.id, "reviewer", "review_session")
+    const task = await manager.createTask(team.id, {
+      title: "Review this", description: "Check the submitted result.", assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Implementation evidence")
+
+    const match = await manager.findReviewTaskBySession("review_session")
+    expect(match?.task.id).toBe(task.id)
+    expect(match?.reviewerID).toBe("reviewer")
+
+    const blocked = await manager.blockTask(team.id, task.id, "Iteration limit reached")
+    expect(blocked.status).toBe("blocked")
+    expect(blocked.error).toBe("Iteration limit reached")
+    expect((await manager.listEvents(team.id)).some((event) => event.type === "task.blocked")).toBe(true)
+  })
 })

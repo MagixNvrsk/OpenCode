@@ -259,4 +259,71 @@ describe("TeamManager", () => {
     )).toBe(true)
   })
 
+  it("accepts Coordinator follow-ups once and schedules them for a developer", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Coordinator follow-up", iterationLimit: 3 })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const original = await manager.createTask(team.id, { title: "Initial work", description: "Complete the baseline." })
+    await manager.startTask(team.id, original.id)
+    await manager.submitTaskResult(team.id, original.id, "Baseline complete.")
+    await manager.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
+    await manager.attachCoordinatorSession(team.id, "coord_followup_session")
+
+    const created = await manager.acceptCoordinatorFollowUps(
+      team.id,
+      "coord_followup_session",
+      [{
+        title: "Add missing compatibility evidence",
+        description: "Run the supported compatibility checks.",
+        acceptanceCriteria: ["Record the command and outcome."],
+      }],
+      "Coordinator found missing compatibility evidence.",
+    )
+    expect(created).toHaveLength(1)
+    expect(created[0]?.assigneeID).toBe("developer")
+    expect(created[0]?.origin).toBe("coordinator")
+    expect((await manager.get(team.id)).coordinatorSessionID).toBeUndefined()
+    expect((await manager.nextCoordinatorTask(team.id))?.id).toBe(created[0]?.id)
+
+    await expect(manager.acceptCoordinatorFollowUps(
+      team.id,
+      "coord_followup_session",
+      [{
+        title: "Duplicate proposal",
+        description: "Must not be accepted twice.",
+        acceptanceCriteria: [],
+      }],
+      "Duplicate",
+    )).rejects.toThrow("no longer authorized")
+  })
+
+  it("requires all existing tasks to be completed before accepting follow-ups", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "No unfinished follow-ups" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, { title: "Unfinished", description: "Still pending." })
+    await manager.attachCoordinatorSession(team.id, "coord_pending_session")
+
+    await expect(manager.acceptCoordinatorFollowUps(
+      team.id,
+      "coord_pending_session",
+      [{
+        title: "Another task",
+        description: "Do more work.",
+        acceptanceCriteria: [],
+      }],
+      "Unfinished work remains.",
+    )).rejects.toThrow("all existing tasks to be completed")
+    expect((await manager.getTask(team.id, task.id)).status).toBe("pending")
+  })
+
 })

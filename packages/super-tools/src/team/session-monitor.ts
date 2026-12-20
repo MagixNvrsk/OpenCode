@@ -72,11 +72,22 @@ export function monitorParticipantSessions(
           if (!developer?.sessionID) continue
           try {
             const session = await context.session.get({ sessionID: developer.sessionID })
-            if (!isSessionExecutionActive(session.time)) continue
+            if (!isSessionExecutionActive(session.time)) {
+              await teams.failTask(
+                team.id,
+                task.id,
+                "Developer session finished before startup recovery could resume monitoring; retry the task.",
+              )
+              continue
+            }
             modes.set(developer.sessionID, { kind: "task", teamID: team.id, taskID: task.id })
             buffers.set(developer.sessionID, new Map())
           } catch {
-            // A missing Developer session was already made retryable by startup recovery.
+            await teams.failTask(
+              team.id,
+              task.id,
+              "Developer session could not be recovered after restart; retry the task.",
+            )
           }
         }
         if (team.coordinatorSessionID) {

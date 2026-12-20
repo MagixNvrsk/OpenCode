@@ -271,6 +271,46 @@ describe("TeamManager", () => {
     expect((await manager.getTask(team.id, task.id)).status).toBe("ready")
   })
 
+  it("rejects a recovered review decision from a stale reviewer session", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Stale reviewer recovery" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const task = await manager.createTask(team.id, {
+      title: "Review implementation", description: "Validate the submitted result.",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Implementation result")
+    await manager.attachReviewSession(team.id, task.id, "reviewer", "current_reviewer_session")
+
+    await expect(manager.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer",
+      approved: true,
+      expectedSessionID: "stale_reviewer_session",
+    })).rejects.toThrow("Reviewer session is no longer assigned to this task")
+    expect((await manager.getTask(team.id, task.id)).status).toBe("review")
+  })
+
+  it("rejects a recovered Coordinator decision from a stale session", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Stale coordinator recovery" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "current_coordinator_session")
+
+    await expect(manager.recordCoordinatorOutcome(
+      team.id,
+      "completed",
+      "All work is complete.",
+      "stale_coordinator_session",
+    )).rejects.toThrow("Coordinator session is no longer assigned to this team")
+    expect((await manager.get(team.id)).status).toBe("running")
+    expect((await manager.get(team.id)).coordinatorSessionID).toBe("current_coordinator_session")
+  })
+
   it("finds review work by the dedicated reviewer session and can block exhausted work", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Reviewer mapping", iterationLimit: 1 })

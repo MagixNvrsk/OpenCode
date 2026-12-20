@@ -35,6 +35,7 @@ const SuperTools = Plugin.define({
     const participants = new ParticipantRuntime(context, teams)
     await registerSuperToolsRpc(context, teams, participants)
     await teams.recoverAfterRestart()
+    const stopMonitor = monitorParticipantSessions(context, teams, participants)
 
     // Reconcile review tasks only after checking the persisted Reviewer session.
     // OpenCode records busy/idle timestamps on Session.Info; an active session
@@ -85,7 +86,7 @@ const SuperTools = Plugin.define({
       }
     }
 
-    return monitorParticipantSessions(context, teams, participants)
+    return stopMonitor
   },
 })
 

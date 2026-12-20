@@ -24,6 +24,9 @@ The package coordinates independent AI participants through separate OpenCode se
 - Coordinator can propose up to 10 bounded follow-up tasks; they are assigned to a Developer, executed one at a time, independently reviewed, and then included in a fresh Coordinator synthesis pass.
 - Coordinator-generated task retries obey the same per-task iteration limit; exhausted tasks become blocked.
 - Execution failures, interruptions, and orchestration failures are recorded in the audit log.
+- Startup recovery reconciles running Developer tasks and inspects persisted Reviewer/Coordinator sessions using OpenCode `Session.Info` busy/idle timestamps.
+- Active Reviewer and Coordinator sessions are preserved and seeded into the event monitor, even when their execution-start event predates plugin subscription.
+- Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
 - RPC control surface for teams, participants, and tasks, including `task.execute`.
 
 ## RPC methods
@@ -67,7 +70,8 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - `src/storage/state.ts` — durable typed state adapter.
 - `src/team/manager.ts` — team, participant, task, review, and coordinator lifecycle.
 - `src/team/participant-runtime.ts` — isolated OpenCode participant, reviewer, and coordinator sessions.
-- `src/team/session-monitor.ts` — event-driven result collection and autonomous orchestration.
+- `src/team/session-monitor.ts` — event-driven result collection, active-session seeding, and autonomous orchestration.
+- `src/team/session-activity.ts` — OpenCode session busy/idle activity detection.
 - `src/team/reviewer-decision.ts` — strict reviewer decision parser.
 - `src/team/coordinator-decision.ts` — strict coordinator outcome parser.
 - `src/team/*.test.ts` — lifecycle and decision parser tests.
@@ -81,7 +85,9 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
 - If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
-- Restart reconciliation, cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
+- Restart recovery does not reconstruct a completed Reviewer/Coordinator transcript if the monitor missed its terminal event; it starts a fresh stage when safe.
+- Interrupted Developer tasks are made retryable but are not automatically re-executed after restart.
+- Cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 
 ## Next milestones
@@ -89,5 +95,5 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 1. Validate the package with repository typecheck and unit-test commands.
 2. Confirm event content-update semantics and add end-to-end orchestration tests.
 3. Add dependency-aware scheduling for initial task plans and richer human approval controls.
-4. Add restart recovery, cancellation, and timeout handling.
+4. Add cancellation propagation and timeout handling.
 5. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

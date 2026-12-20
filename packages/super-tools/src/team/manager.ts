@@ -309,7 +309,7 @@ export class TeamManager {
     const event: AuditEvent = {
       id: `event_${crypto.randomUUID()}`,
       teamID,
-      type,
+      ...(taskID ? { taskID } : {}),\n      type,
       timestamp: Date.now(),
       payload,
     }

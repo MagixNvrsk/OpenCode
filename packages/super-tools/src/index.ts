@@ -33,6 +33,7 @@ const SuperTools = Plugin.define({
     const teams = new TeamManager(store)
     const participants = new ParticipantRuntime(context, teams)
     await registerSuperToolsRpc(context, teams, participants)
+    await teams.recoverAfterRestart()
     return monitorParticipantSessions(context, teams, participants)
   },
 })

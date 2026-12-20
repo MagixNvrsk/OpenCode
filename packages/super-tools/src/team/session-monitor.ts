@@ -40,7 +40,7 @@ export function monitorParticipantSessions(
   participants: ParticipantRuntime,
 ): () => void {
   const controller = new AbortController()
-  const buffers = new Map<string, Map<string, { created: number; text: string }>>()
+  const buffers = new Map<string, Map<string, { created: number; ordinal: number; text: string }>>()
   const modes = new Map<string, ExecutionMode>()
 
   void (async () => {
@@ -49,6 +49,8 @@ export function monitorParticipantSessions(
         types: [
           "session.execution.started",
           "session.message.content.updated",
+          "session.text.started",
+          "session.text.ended",
           "session.execution.succeeded",
           "session.execution.failed",
           "session.execution.interrupted",
@@ -87,6 +89,33 @@ export function monitorParticipantSessions(
           continue
         }
 
+        if (event.type === "session.text.started") {
+          if (!buffers.has(event.data.sessionID)) continue
+          const buffer = buffers.get(event.data.sessionID) ?? new Map()
+          const key = `text:${event.data.assistantMessageID}:${event.data.ordinal}`
+          buffer.set(key, {
+            created: event.created,
+            ordinal: event.data.ordinal,
+            text: "",
+          })
+          buffers.set(event.data.sessionID, buffer)
+          continue
+        }
+
+        if (event.type === "session.text.ended") {
+          if (!buffers.has(event.data.sessionID)) continue
+          const buffer = buffers.get(event.data.sessionID) ?? new Map()
+          const key = `text:${event.data.assistantMessageID}:${event.data.ordinal}`
+          const previous = buffer.get(key)
+          buffer.set(key, {
+            created: previous?.created ?? event.created,
+            ordinal: event.data.ordinal,
+            text: event.data.text,
+          })
+          buffers.set(event.data.sessionID, buffer)
+          continue
+        }
+
         if (event.type === "session.message.content.updated") {
           if (!buffers.has(event.data.sessionID)) continue
           const text = event.data.content
@@ -94,7 +123,11 @@ export function monitorParticipantSessions(
             .map((part) => part.text)
             .join("")
           const buffer = buffers.get(event.data.sessionID) ?? new Map()
-          buffer.set(event.data.messageID, { created: event.created, text })
+          buffer.set(`legacy:${event.data.messageID}`, {
+            created: event.created,
+            ordinal: 0,
+            text,
+          })
           buffers.set(event.data.sessionID, buffer)
           continue
         }
@@ -108,7 +141,7 @@ export function monitorParticipantSessions(
 
         if (event.type === "session.execution.succeeded") {
           const result = [...(buffers.get(sessionID)?.values() ?? [])]
-            .sort((left, right) => left.created - right.created)
+            .sort((left, right) => left.created - right.created || left.ordinal - right.ordinal)
             .map((item) => item.text.trim())
             .filter(Boolean)
             .join("\n\n")

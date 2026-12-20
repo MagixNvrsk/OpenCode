@@ -67,4 +67,49 @@ describe("TeamManager", () => {
     expect((await manager.get(team.id)).participants[0]?.sessionID).toBe("session_123")
     expect((await manager.listTasks(team.id))[0]?.id).toBe(task.id)
   })
+  it("runs a task through result submission and reviewer approval", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Review flow" })
+    const task = await manager.createTask(team.id, {
+      title: "Implement feature",
+      description: "Build and test the feature.",
+    })
+
+    expect((await manager.startTask(team.id, task.id)).status).toBe("running")
+    await expect(manager.submitTaskResult(team.id, task.id, "  ")).rejects.toThrow(
+      "Task result must not be empty",
+    )
+
+    const submitted = await manager.submitTaskResult(team.id, task.id, "Implemented; tests passed.")
+    expect(submitted.status).toBe("review")
+    expect(submitted.result).toBe("Implemented; tests passed.")
+
+    const rejected = await manager.reviewTask(team.id, task.id, {
+      approved: false,
+      feedback: "Add an edge-case test.",
+    })
+    expect(rejected.status).toBe("ready")
+    expect(rejected.review?.approved).toBe(false)
+
+    const restarted = await manager.startTask(team.id, task.id)
+    expect(restarted.attempts).toBe(2)
+    const secondResult = await manager.submitTaskResult(team.id, task.id, "Edge-case test added.")
+    expect((await manager.reviewTask(team.id, task.id, { approved: true })).status).toBe("completed")
+    expect(secondResult.result).toBe("Edge-case test added.")
+  })
+
+  it("does not start a task before its dependencies are completed", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Dependencies" })
+    const first = await manager.createTask(team.id, { title: "First", description: "" })
+    const second = await manager.createTask(team.id, {
+      title: "Second",
+      description: "",
+      dependsOn: [first.id],
+    })
+
+    await expect(manager.startTask(team.id, second.id)).rejects.toThrow(
+      `Task dependency is not completed: ${first.id}`,
+    )
+  })
 })

@@ -1,0 +1,112 @@
+import type { Plugin } from "@opencode/plugin"
+
+export type TeamStatus = "idle" | "running" | "paused" | "completed" | "failed" | "cancelled"
+export type TaskStatus = "pending" | "ready" | "running" | "review" | "blocked" | "completed" | "failed" | "cancelled"
+export type ParticipantRole = "developer" | "reviewer" | "coordinator" | "custom"
+
+export interface ParticipantDefinition {
+  id: string
+  name: string
+  role: ParticipantRole
+  soulPath: string
+  /** Omit to inherit the model selected by the initiating session. */
+  model?: { providerID: string; modelID: string }
+  sessionID?: string
+}
+
+export interface TeamRecord {
+  id: string
+  name: string
+  status: TeamStatus
+  participants: ParticipantDefinition[]
+  createdAt: number
+  updatedAt: number
+  iteration: number
+  iterationLimit: number
+}
+
+export interface TaskRecord {
+  id: string
+  teamID: string
+  title: string
+  description: string
+  status: TaskStatus
+  assigneeID?: string
+  dependsOn: string[]
+  acceptanceCriteria: string[]
+  attempts: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface AuditEvent {
+  id: string
+  teamID: string
+  taskID?: string
+  type: string
+  timestamp: number
+  payload: Record<string, unknown>
+}
+
+const PREFIX = "super-tools:v1:"
+const TEAM_PREFIX = `${PREFIX}team:`
+const TASK_PREFIX = `${PREFIX}task:`
+const EVENT_PREFIX = `${PREFIX}event:`
+
+/**
+ * Durable storage adapter. Values are JSON-serialized by the host plugin storage.
+ * The adapter intentionally keeps storage access behind a small typed boundary.
+ */
+export class StateStore {
+  constructor(private readonly storage: Plugin.Context["storage"]) {}
+
+  async get<T>(key: string): Promise<T | undefined> {
+    return (await this.storage.get(key)) as T | undefined
+  }
+
+  async set<T>(key: string, value: T): Promise<void> {
+    await this.storage.set(key, value as Parameters<Plugin.Context["storage"]["set"]>[1])
+  }
+
+  async remove(key: string): Promise<void> {
+    await this.storage.remove(key)
+  }
+
+  async saveTeam(team: TeamRecord): Promise<void> {
+    await this.set(`${TEAM_PREFIX}${team.id}`, team)
+  }
+
+  async getTeam(id: string): Promise<TeamRecord | undefined> {
+    return this.get<TeamRecord>(`${TEAM_PREFIX}${id}`)
+  }
+
+  async listTeams(): Promise<TeamRecord[]> {
+    const result = await this.storage.scan({ prefix: TEAM_PREFIX, limit: 500 })
+    return result.entries.map((entry) => entry.value as unknown as TeamRecord)
+  }
+
+  async saveTask(task: TaskRecord): Promise<void> {
+    await this.set(`${TASK_PREFIX}${task.teamID}:${task.id}`, task)
+  }
+
+  async getTask(teamID: string, taskID: string): Promise<TaskRecord | undefined> {
+    return this.get<TaskRecord>(`${TASK_PREFIX}${teamID}:${taskID}`)
+  }
+
+  async listTasks(teamID: string): Promise<TaskRecord[]> {
+    const result = await this.storage.scan({ prefix: `${TASK_PREFIX}${teamID}:`, limit: 1000 })
+    return result.entries.map((entry) => entry.value as unknown as TaskRecord)
+  }
+
+  async appendEvent(event: AuditEvent): Promise<void> {
+    const key = `${EVENT_PREFIX}${event.teamID}:${String(event.timestamp).padStart(16, "0")}:${event.id}`
+    await this.set(key, event)
+  }
+
+  async listEvents(teamID: string): Promise<AuditEvent[]> {
+    const result = await this.storage.scan({ prefix: `${EVENT_PREFIX}${teamID}:`, limit: 2000 })
+    return result.entries
+      .map((entry) => entry.value as unknown as AuditEvent)
+      .sort((left, right) => left.timestamp - right.timestamp)
+  }
+}

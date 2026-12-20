@@ -226,6 +226,15 @@ export class TeamManager {
     return updated
   }
 
+  async releaseCoordinatorSession(teamID: string, sessionID: string, reason: string): Promise<TeamRecord> {
+    const team = await this.get(teamID)
+    if (team.coordinatorSessionID !== sessionID) return team
+    const updated = { ...team, coordinatorSessionID: undefined, updatedAt: Date.now() }
+    await this.store.saveTeam(updated)
+    await this.event(teamID, "team.coordinator_session_released", { sessionID, reason })
+    return updated
+  }
+
   async findCoordinatorTeamBySession(sessionID: string): Promise<TeamRecord | undefined> {
     return (await this.store.listTeams()).find(
       (team) => team.coordinatorSessionID === sessionID && team.status === "running",

@@ -156,7 +156,7 @@ export class TeamManager {
 
   async startTask(teamID: string, taskID: string): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
-    if (task.status !== "pending" && task.status !== "ready") {
+    if (task.status !== "pending" && task.status !== "ready" && task.status !== "failed") {
       throw new Error(`Cannot start a task in ${task.status} state`)
     }
     const team = await this.get(teamID)
@@ -172,10 +172,17 @@ export class TeamManager {
         throw new Error(`Task dependency is not completed: ${dependencyID}`)
       }
     }
+    if (task.assigneeID) {
+      const active = (await this.store.listTasks(teamID)).find(
+        (item) => item.id !== taskID && item.assigneeID === task.assigneeID && item.status === "running",
+      )
+      if (active) throw new Error(`Participant already has a running task: ${active.id}`)
+    }
     const now = Date.now()
     const updated: TaskRecord = {
       ...task,
       status: "running",
+      error: undefined,
       attempts: task.attempts + 1,
       startedAt: now,
       finishedAt: undefined,
@@ -184,6 +191,35 @@ export class TeamManager {
     }
     await this.store.saveTask(updated)
     await this.event(teamID, "task.started", { taskID, attempt: updated.attempts })
+    return updated
+  }
+
+  async findRunningTaskBySession(sessionID: string): Promise<{ teamID: string; task: TaskRecord } | undefined> {
+    for (const team of await this.store.listTeams()) {
+      const participant = team.participants.find((item) => item.sessionID === sessionID)
+      if (!participant) continue
+      const task = (await this.store.listTasks(team.id)).find(
+        (item) => item.assigneeID === participant.id && item.status === "running",
+      )
+      if (task) return { teamID: team.id, task }
+    }
+    return undefined
+  }
+
+  async failTask(teamID: string, taskID: string, error: string): Promise<TaskRecord> {
+    assertNonEmpty(error, "Task error")
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "running") return task
+    const now = Date.now()
+    const updated: TaskRecord = {
+      ...task,
+      status: "failed",
+      error: error.trim(),
+      finishedAt: now,
+      updatedAt: now,
+    }
+    await this.store.saveTask(updated)
+    await this.event(teamID, "task.execution_failed", { taskID, error: error.trim() })
     return updated
   }
 

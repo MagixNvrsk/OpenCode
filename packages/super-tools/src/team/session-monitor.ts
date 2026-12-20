@@ -50,6 +50,17 @@ export function monitorParticipantSessions(
       // happened before this plugin subscribed during application startup.
       for (const team of await teams.list()) {
         if (team.status !== "running") continue
+        if (team.coordinatorSessionID) {
+          try {
+            const session = await context.session.get({ sessionID: team.coordinatorSessionID })
+            if (isSessionExecutionActive(session.time)) {
+              modes.set(team.coordinatorSessionID, { kind: "coordinator", teamID: team.id })
+              buffers.set(team.coordinatorSessionID, new Map())
+            }
+          } catch {
+            // Startup recovery below will release and recreate a missing Coordinator session.
+          }
+        }
         for (const task of await teams.listTasks(team.id)) {
           if (task.status !== "review" || !task.reviewerSessionID) continue
           const reviewer = team.participants.find(

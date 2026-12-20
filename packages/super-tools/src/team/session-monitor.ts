@@ -50,6 +50,19 @@ export function monitorParticipantSessions(
       // happened before this plugin subscribed during application startup.
       for (const team of await teams.list()) {
         if (team.status !== "running") continue
+        for (const task of await teams.listTasks(team.id)) {
+          if (task.status !== "running" || !task.assigneeID) continue
+          const developer = team.participants.find((participant) => participant.id === task.assigneeID)
+          if (!developer?.sessionID) continue
+          try {
+            const session = await context.session.get({ sessionID: developer.sessionID })
+            if (!isSessionExecutionActive(session.time)) continue
+            modes.set(developer.sessionID, { kind: "task", teamID: team.id, taskID: task.id })
+            buffers.set(developer.sessionID, new Map())
+          } catch {
+            // A missing Developer session was already made retryable by startup recovery.
+          }
+        }
         if (team.coordinatorSessionID) {
           try {
             const session = await context.session.get({ sessionID: team.coordinatorSessionID })

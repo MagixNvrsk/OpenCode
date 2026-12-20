@@ -372,10 +372,13 @@ export class TeamManager {
    * OpenCode does not replay execution-start events for sessions that were already
    * active before this monitor subscribed, so these assignments must be made retryable.
    */
+  /**
+   * Reconciles interrupted Developer work at plugin startup. Reviewer and
+   * Coordinator session assignments are preserved for runtime liveness checks.
+   */
   async recoverAfterRestart(): Promise<{ teams: number; interruptedTasks: number; releasedCoordinatorSessions: number }> {
     const teams = await this.store.listTeams()
     let interruptedTasks = 0
-    let releasedCoordinatorSessions = 0
     for (const team of teams) {
       if (team.status !== "running" && team.status !== "paused") continue
       const tasks = await this.store.listTasks(team.id)
@@ -388,21 +391,13 @@ export class TeamManager {
         )
         interruptedTasks++
       }
-      if (team.coordinatorSessionID) {
-        await this.releaseCoordinatorSession(
-          team.id,
-          team.coordinatorSessionID,
-          "plugin_restart",
-        )
-        releasedCoordinatorSessions++
-      }
       await this.event(team.id, "team.restart_reconciled", {
         interruptedTasks: tasks.filter((task) => task.status === "running").length,
-        coordinatorSessionReleased: !!team.coordinatorSessionID,
+        coordinatorSessionPreserved: !!team.coordinatorSessionID,
         reviewTasksRequireAttention: tasks.filter((task) => task.status === "review").length,
       })
     }
-    return { teams: teams.length, interruptedTasks, releasedCoordinatorSessions }
+    return { teams: teams.length, interruptedTasks, releasedCoordinatorSessions: 0 }
   }
 
   async findRunningTaskBySession(sessionID: string): Promise<{ teamID: string; task: TaskRecord } | undefined> {

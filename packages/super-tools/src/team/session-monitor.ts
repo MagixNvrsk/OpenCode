@@ -3,6 +3,7 @@ import { parseReviewerDecision } from "./reviewer-decision.js"
 import { parseCoordinatorDecision } from "./coordinator-decision.js"
 import type { ParticipantRuntime } from "./participant-runtime.js"
 import type { TeamManager } from "./manager.js"
+import { isSessionExecutionActive } from "./session-activity.js"
 
 type ExecutionMode =
   | { kind: "task"; teamID: string; taskID: string }
@@ -35,7 +36,7 @@ async function startNextCoordinatorTask(
  * Developer → Reviewer → Developer revision loop.
  */
 export function monitorParticipantSessions(
-  context: Pick<Plugin.Context, "event">,
+  context: Pick<Plugin.Context, "event" | "session">,
   teams: TeamManager,
   participants: ParticipantRuntime,
 ): () => void {
@@ -45,6 +46,32 @@ export function monitorParticipantSessions(
 
   void (async () => {
     try {
+      // Seed active Reviewer assignments: their execution-start event may have
+      // happened before this plugin subscribed during application startup.
+      for (const team of await teams.list()) {
+        if (team.status !== "running") continue
+        for (const task of await teams.listTasks(team.id)) {
+          if (task.status !== "review" || !task.reviewerSessionID) continue
+          const reviewer = team.participants.find(
+            (participant) => participant.id === task.reviewerID && participant.role === "reviewer",
+          )
+          if (!reviewer) continue
+          try {
+            const session = await context.session.get({ sessionID: task.reviewerSessionID })
+            if (!isSessionExecutionActive(session.time)) continue
+            modes.set(task.reviewerSessionID, {
+              kind: "review",
+              teamID: team.id,
+              taskID: task.id,
+              reviewerID: reviewer.id,
+            })
+            buffers.set(task.reviewerSessionID, new Map())
+          } catch {
+            // Startup recovery below will replace missing reviewer sessions.
+          }
+        }
+      }
+
       for await (const event of context.event.subscribe({
         types: [
           "session.execution.started",

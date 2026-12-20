@@ -67,6 +67,29 @@ describe("TeamManager", () => {
     expect((await manager.get(team.id)).participants[0]?.sessionID).toBe("session_123")
     expect((await manager.listTasks(team.id))[0]?.id).toBe(task.id)
   })
+  it("reconciles running tasks and coordinator assignments after restart", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Restart recovery" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Interrupted work",
+      description: "This task was active when OpenCode restarted.",
+      assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.attachCoordinatorSession(team.id, "coordinator_session")
+
+    const result = await manager.recoverAfterRestart()
+    expect(result.interruptedTasks).toBe(1)
+    expect(result.releasedCoordinatorSessions).toBe(1)
+    expect((await manager.getTask(team.id, task.id)).status).toBe("failed")
+    expect((await manager.get(team.id)).coordinatorSessionID).toBeUndefined()
+    expect((await manager.listEvents(team.id)).some((event) => event.type === "team.restart_reconciled")).toBe(true)
+  })
+
   it("runs a task through result submission and reviewer approval", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Review flow" })

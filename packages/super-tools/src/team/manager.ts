@@ -144,8 +144,87 @@ export class TeamManager {
     return task
   }
 
+  async getTask(teamID: string, taskID: string): Promise<TaskRecord> {
+    const task = await this.store.getTask(teamID, taskID)
+    if (!task) throw new Error(`Task not found: ${taskID}`)
+    return task
+  }
+
   listTasks(teamID: string): Promise<TaskRecord[]> {
     return this.store.listTasks(teamID)
+  }
+
+  async startTask(teamID: string, taskID: string): Promise<TaskRecord> {
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "pending" && task.status !== "ready") {
+      throw new Error(`Cannot start a task in ${task.status} state`)
+    }
+    const team = await this.get(teamID)
+    if (team.status === "paused" || team.status === "completed" || team.status === "cancelled") {
+      throw new Error(`Cannot start tasks while team is ${team.status}`)
+    }
+    if (task.assigneeID && !team.participants.some((item) => item.id === task.assigneeID)) {
+      throw new Error(`Task assignee not found: ${task.assigneeID}`)
+    }
+    for (const dependencyID of task.dependsOn) {
+      const dependency = await this.getTask(teamID, dependencyID)
+      if (dependency.status !== "completed") {
+        throw new Error(`Task dependency is not completed: ${dependencyID}`)
+      }
+    }
+    const now = Date.now()
+    const updated: TaskRecord = {
+      ...task,
+      status: "running",
+      attempts: task.attempts + 1,
+      startedAt: now,
+      finishedAt: undefined,
+      review: undefined,
+      updatedAt: now,
+    }
+    await this.store.saveTask(updated)
+    await this.event(teamID, "task.started", { taskID, attempt: updated.attempts })
+    return updated
+  }
+
+  async submitTaskResult(teamID: string, taskID: string, result: string): Promise<TaskRecord> {
+    assertNonEmpty(result, "Task result")
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "running") throw new Error(`Cannot submit a result for a task in ${task.status} state`)
+    const now = Date.now()
+    const updated: TaskRecord = {
+      ...task,
+      status: "review",
+      result: result.trim(),
+      updatedAt: now,
+    }
+    await this.store.saveTask(updated)
+    await this.event(teamID, "task.result_submitted", { taskID, resultLength: result.trim().length })
+    return updated
+  }
+
+  async reviewTask(
+    teamID: string,
+    taskID: string,
+    input: { approved: boolean; feedback?: string },
+  ): Promise<TaskRecord> {
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "review") throw new Error(`Cannot review a task in ${task.status} state`)
+    const now = Date.now()
+    const feedback = input.feedback?.trim() ?? ""
+    const updated: TaskRecord = {
+      ...task,
+      status: input.approved ? "completed" : "ready",
+      review: { approved: input.approved, feedback, reviewedAt: now },
+      finishedAt: input.approved ? now : undefined,
+      updatedAt: now,
+    }
+    await this.store.saveTask(updated)
+    await this.event(teamID, input.approved ? "task.review_approved" : "task.review_rejected", {
+      taskID,
+      feedback,
+    })
+    return updated
   }
 
   private async event(teamID: string, type: string, payload: Record<string, unknown>): Promise<void> {

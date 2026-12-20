@@ -278,6 +278,8 @@ describe("TeamManager", () => {
     expect(released.coordinatorSessionID).toBeUndefined()
 
     await manager.attachCoordinatorSession(team.id, "coord_second_pass")
+    await manager.releaseCoordinatorSession(team.id, "coord_first_pass", "stale_callback")
+    expect((await manager.get(team.id)).coordinatorSessionID).toBe("coord_second_pass")
     expect((await manager.findCoordinatorTeamBySession("coord_second_pass"))?.id).toBe(team.id)
   })
 

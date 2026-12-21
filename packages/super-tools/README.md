@@ -12,6 +12,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Cross-runtime deterministic session reservations: derive `ses_` and prompt `msg_` IDs from the team/owner and a persisted generation, so independent plugin runtimes sharing storage converge on the same reservation without compare-and-swap. Confirmed session invalidation/release advances the generation; this prevents ID divergence but does not make arbitrary shared-storage updates transactional.
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
 - One OpenCode session per developer participant, with explicit or inherited model selection.
+- Optional Git Worktree isolation (`team.create: worktreeIsolation: true`): each Developer/custom participant receives a persistent, dedicated Worktree; its session and the task-bound Reviewer session run in that same directory. Different participants do not share a working tree.
 - Task delivery through `context.session.prompt`.
 - Idempotent prompt delivery for Developer, Reviewer, and Coordinator: persist each OpenCode session ID and stable message ID before dispatch, then reuse the same pair after ambiguous transport failures or restarts. A new message ID is issued only after the prior session is confirmed missing or its execution reaches a terminal failure.
 - Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
@@ -46,7 +47,7 @@ The package coordinates independent AI participants through separate OpenCode se
 
 | Method | Purpose |
 | --- | --- |
-| `team.create` | Create a team with an iteration limit |
+| `team.create` | Create a team with an iteration limit and optional `worktreeIsolation` |
 | `team.start` | Start a team and automatically launch all currently unblocked initial tasks |
 | `team.list` | List teams |
 | `team.get` | Retrieve a team, tasks, coordinator outcome, and final report |
@@ -117,4 +118,4 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 1. Expand end-to-end orchestration coverage for transcript replay, restart races, and concurrent cancellation.
 2. Expand human approval controls with team-level policies, approval queues, and approval history views; the first per-task gate and approve/reject RPC methods are implemented.
-3. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.
+3. Expand Git Worktree isolation to per-task workspaces and add separate Desktop GUI/TUI adapters; the first per-participant Worktree implementation and explicit cleanup RPC are available.

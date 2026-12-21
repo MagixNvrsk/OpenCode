@@ -23,7 +23,6 @@ const REVIEWER_SESSION_PERMISSIONS = [
   { action: "glob", resource: "*", effect: "allow" },
   { action: "grep", resource: "*", effect: "allow" },
   { action: "skill", resource: "*", effect: "allow" },
-  { action: "external_directory", resource: "*", effect: "allow" },
 ] as const
 
 function isMissingSessionError(error: unknown): boolean {

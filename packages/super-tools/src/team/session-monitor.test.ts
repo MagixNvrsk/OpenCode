@@ -370,4 +370,171 @@ describe("participant session monitor", () => {
     }
   })
 
+
+  it("recovers a Coordinator transcript that creates and dispatches follow-up tasks", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Coordinator follow-up recovery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const original = await teams.createTask(team.id, {
+      title: "Initial delivery", description: "Complete initial scope.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, original.id)
+    await teams.submitTaskResult(team.id, original.id, "Initial work complete.")
+    await teams.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
+    await teams.attachCoordinatorSession(team.id, "coordinator_session")
+
+    const taskCalls: string[] = []
+    const participants = {
+      executeTask: async ({ teamID, taskID }: { teamID: string; taskID: string }) => {
+        await teams.startTask(teamID, taskID)
+        taskCalls.push(taskID)
+        return { sessionID: "followup_developer_session" }
+      },
+    } as unknown as ParticipantRuntime
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        context: async () => [{
+          info: { id: "coordinator_session", time: { created: 1 } },
+          type: "assistant",
+          time: { created: 20 },
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              outcome: "needs_attention",
+              summary: "Initial delivery is complete; one gap remains.",
+              unresolvedItems: ["Add a regression test for restart recovery."],
+              followUpTasks: [{
+                title: "Add restart regression test",
+                description: "Cover recovery of unfinished Coordinator follow-up work.",
+                acceptanceCriteria: ["The test verifies the recovered task reaches review."],
+              }],
+            }),
+          }],
+        }],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const stop = monitorParticipantSessions(context, teams, participants)
+    for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
+    expect(queue).toBeDefined()
+    queue!.push({
+      type: "session.execution.succeeded",
+      created: 30,
+      data: { sessionID: "coordinator_session" },
+    })
+
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (taskCalls.length === 1) break
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      const tasks = await teams.listTasks(team.id)
+      const followUps = tasks.filter((task) => task.origin === "coordinator")
+      expect(followUps).toHaveLength(1)
+      expect(followUps[0].title).toBe("Add restart regression test")
+      expect(followUps[0].status).toBe("running")
+      expect(taskCalls).toEqual([followUps[0].id])
+      expect((await teams.get(team.id)).coordinatorOutcome).toBe("needs_attention")
+      expect((await teams.listEvents(team.id)).map((event) => event.type))
+        .toContain("team.coordinator_followups_accepted")
+    } finally {
+      stop()
+    }
+  })
+
+  it("resumes an unfinished Coordinator follow-up task after monitor restart", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Unfinished follow-up restart recovery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const original = await teams.createTask(team.id, {
+      title: "Initial delivery", description: "Complete initial scope.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, original.id)
+    await teams.submitTaskResult(team.id, original.id, "Initial work complete.")
+    await teams.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
+    await teams.attachCoordinatorSession(team.id, "coordinator_session")
+    const [followUp] = await teams.acceptCoordinatorFollowUps(
+      team.id,
+      "coordinator_session",
+      [{
+        title: "Finish remaining regression coverage",
+        description: "Complete the follow-up task after restart.",
+        acceptanceCriteria: ["Regression test passes."],
+      }],
+      "One follow-up remains.",
+    )
+    await teams.attachSession(team.id, "developer", "followup_developer_session")
+    await teams.startTask(team.id, followUp.id)
+
+    const reviewCalls: string[] = []
+    const participants = {
+      executeReview: async ({ taskID }: { taskID: string }) => {
+        reviewCalls.push(taskID)
+        return { sessionID: "followup_reviewer_session", taskID }
+      },
+    } as unknown as ParticipantRuntime
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        context: async () => [{
+          info: { id: "followup_developer_session", time: { created: 1 } },
+          type: "assistant",
+          time: { created: 20 },
+          content: [{ type: "text", text: "Regression coverage implemented and passing." }],
+        }],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const stop = monitorParticipantSessions(context, teams, participants)
+    for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
+    expect(queue).toBeDefined()
+    queue!.push({
+      type: "session.execution.succeeded",
+      created: 30,
+      data: { sessionID: "followup_developer_session" },
+    })
+
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (reviewCalls.length === 1) break
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      const recovered = await teams.getTask(team.id, followUp.id)
+      expect(recovered.status).toBe("review")
+      expect(recovered.result).toBe("Regression coverage implemented and passing.")
+      expect(reviewCalls).toEqual([followUp.id])
+      expect((await teams.listEvents(team.id)).map((event) => event.type)).toContain("task.result_submitted")
+    } finally {
+      stop()
+    }
+  })
+
 })

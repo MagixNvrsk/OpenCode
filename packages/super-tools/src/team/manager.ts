@@ -431,6 +431,9 @@ export class TeamManager {
     if (expectedSessionID && team.coordinatorSessionID !== expectedSessionID) {
       throw new Error("Coordinator session is no longer assigned to this team")
     }
+    // Startup transcript replay may reach this point more than once if the host
+    // stopped after persisting the outcome but before accepting follow-up tasks.
+    if (team.coordinatorOutcome === outcome && team.finalReport === report.trim()) return team
     const updated = { ...team, coordinatorOutcome: outcome, finalReport: report.trim(), updatedAt: Date.now() }
     await this.store.saveTeam(updated)
     await this.event(

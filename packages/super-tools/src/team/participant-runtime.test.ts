@@ -314,6 +314,65 @@ describe("ParticipantRuntime", () => {
     expect((await teams.getTask(team.id, task.id)).status).toBe("running")
   })
 
+  it("reuses a reserved Reviewer session ID after an ambiguous create response", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Reviewer ambiguous creation" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Reviewable task", description: "Review this result.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation evidence.")
+
+    const created = new Map<string, { id: string }>()
+    const requestedIDs: string[] = []
+    let loseFirstResponse = true
+    let promptCalls = 0
+    const context = {
+      session: {
+        create: async (input: { id?: string }) => {
+          const id = input.id!
+          requestedIDs.push(id)
+          const existing = created.get(id)
+          if (existing) return existing
+          const session = { id }
+          created.set(id, session)
+          if (loseFirstResponse) {
+            loseFirstResponse = false
+            throw new Error("Connection lost after Reviewer session creation")
+          }
+          return session
+        },
+        prompt: async () => { promptCalls++ },
+      },
+    } as unknown as Plugin.Context
+
+    await expect(new ParticipantRuntime(context, teams).executeReview({
+      teamID: team.id, taskID: task.id,
+    })).rejects.toThrow("Connection lost after Reviewer session creation")
+
+    const pending = await teams.getTask(team.id, task.id)
+    expect(pending.reviewerSessionID).toBeUndefined()
+    expect(pending.pendingReviewerSessionID).toMatch(/^ses_/)
+    expect(pending.reviewerMessageID).toMatch(/^msg_/)
+
+    const recovered = await new ParticipantRuntime(context, teams).executeReview({
+      teamID: team.id, taskID: task.id,
+    })
+    expect(requestedIDs).toHaveLength(2)
+    expect(requestedIDs[1]).toBe(requestedIDs[0])
+    expect(recovered.sessionID).toBe(requestedIDs[0])
+    expect(created.size).toBe(1)
+    expect(promptCalls).toBe(1)
+    expect((await teams.getTask(team.id, task.id)).pendingReviewerSessionID).toBeUndefined()
+  })
+
   it("coalesces concurrent Reviewer starts into one session and prompt", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Concurrent Reviewer start" })
@@ -363,6 +422,69 @@ describe("ParticipantRuntime", () => {
       reviewerID: "reviewer",
       reviewerSessionID: "reviewer_session",
     })
+  })
+
+  it("reuses a reserved Coordinator session ID after an ambiguous create response", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Coordinator ambiguous creation" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Approved task", description: "Ready for final synthesis.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Verified implementation.")
+    await teams.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })
+
+    const created = new Map<string, { id: string }>()
+    const requestedIDs: string[] = []
+    let loseFirstResponse = true
+    let promptCalls = 0
+    const context = {
+      session: {
+        create: async (input: { id?: string }) => {
+          const id = input.id!
+          requestedIDs.push(id)
+          const existing = created.get(id)
+          if (existing) return existing
+          const session = { id }
+          created.set(id, session)
+          if (loseFirstResponse) {
+            loseFirstResponse = false
+            throw new Error("Connection lost after Coordinator session creation")
+          }
+          return session
+        },
+        prompt: async () => { promptCalls++ },
+      },
+    } as unknown as Plugin.Context
+
+    await expect(new ParticipantRuntime(context, teams).executeCoordinator({
+      teamID: team.id,
+    })).rejects.toThrow("Connection lost after Coordinator session creation")
+
+    const pending = await teams.get(team.id)
+    expect(pending.coordinatorSessionID).toBeUndefined()
+    expect(pending.pendingCoordinatorSessionID).toMatch(/^ses_/)
+    expect(pending.coordinatorMessageID).toMatch(/^msg_/)
+
+    const recovered = await new ParticipantRuntime(context, teams).executeCoordinator({
+      teamID: team.id,
+    })
+    expect(requestedIDs).toHaveLength(2)
+    expect(requestedIDs[1]).toBe(requestedIDs[0])
+    expect(recovered.sessionID).toBe(requestedIDs[0])
+    expect(created.size).toBe(1)
+    expect(promptCalls).toBe(1)
+    expect((await teams.get(team.id)).pendingCoordinatorSessionID).toBeUndefined()
   })
 
   it("coalesces concurrent Coordinator starts into one session and prompt", async () => {

@@ -186,8 +186,8 @@ const SuperTools = Plugin.define({
         !!previousSessionID &&
         tasks.some((task) => task.origin === "coordinator" && task.coordinatorSessionID === previousSessionID) &&
         tasks.every((task) =>
-          task.origin === "coordinator"
-            ? task.coordinatorSessionID === previousSessionID
+          task.origin === "coordinator" && task.coordinatorSessionID === previousSessionID
+            ? true
             : task.status === "completed",
         )
       if (

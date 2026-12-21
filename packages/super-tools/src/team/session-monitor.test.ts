@@ -508,7 +508,7 @@ describe("participant session monitor", () => {
         context: async () => [{
           info: { id: "followup_developer_session", time: { created: 1 } },
           type: "assistant",
-          time: { created: startedFollowUp.startedAt + 1 },
+          time: { created: (startedFollowUp.startedAt ?? 0) + 1 },
           content: [{ type: "text", text: "Regression coverage implemented and passing." }],
         }],
       },

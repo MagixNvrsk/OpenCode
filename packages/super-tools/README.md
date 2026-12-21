@@ -104,9 +104,9 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 
-## Next milestones
+## Scheduling diagnostics\n\nCall `team.diagnose` to inspect scheduling health. The diagnostic pass detects missing or ineligible assignees, missing dependencies, dependencies that have become blocked/failed/cancelled, dependency cycles in persisted state, and exhausted retry limits. Unrecoverable tasks are moved to `blocked`; that state is terminal for automatic scheduling and requires reassignment or human intervention. If no active or eligible work remains, the team moves from `running` to `failed` instead of remaining indefinitely active. Diagnostics are written to the team audit log (`team.diagnostics_completed` and `team.deadlocked`).\n\nThis pass is deterministic and safe to repeat. It does not interrupt running sessions or time out work based only on elapsed wall-clock time; heartbeat-based stall detection is a separate follow-up because a long-running model call is not necessarily stalled.\n\n## Next milestones
 
 1. Add end-to-end orchestration tests for restart recovery, transcript replay, and event ordering.
-2. Add richer human approval controls and scheduling diagnostics for dependency deadlocks or tasks without an eligible assignee.
+2. Add richer human approval controls and configurable execution timeouts / heartbeat-based stall detection.
 3. Add timeout handling and stronger end-to-end cancellation race tests.
 4. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

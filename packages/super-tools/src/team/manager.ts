@@ -547,6 +547,16 @@ export class TeamManager {
     report: string,
     expectedSessionID?: string,
   ): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, () =>
+      this.recordCoordinatorOutcomeUnlocked(teamID, outcome, report, expectedSessionID))
+  }
+
+  private async recordCoordinatorOutcomeUnlocked(
+    teamID: string,
+    outcome: "completed" | "needs_attention",
+    report: string,
+    expectedSessionID?: string,
+  ): Promise<TeamRecord> {
     assertNonEmpty(report, "Coordinator report")
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot record coordinator outcome for a ${team.status} team`)
@@ -568,11 +578,21 @@ export class TeamManager {
       outcome === "completed" ? "team.coordinator_completed" : "team.coordinator_needs_attention",
       { outcome, reportLength: report.trim().length },
     )
-    if (outcome === "completed") return this.setStatus(teamID, "completed")
+    if (outcome === "completed") return this.setStatusUnlocked(teamID, "completed")
     return updated
   }
 
   async acceptCoordinatorFollowUps(
+    teamID: string,
+    sessionID: string,
+    followUps: Array<{ title: string; description: string; acceptanceCriteria: string[] }>,
+    report: string,
+  ): Promise<TaskRecord[]> {
+    return this.withTeamLock(teamID, () =>
+      this.acceptCoordinatorFollowUpsUnlocked(teamID, sessionID, followUps, report))
+  }
+
+  private async acceptCoordinatorFollowUpsUnlocked(
     teamID: string,
     sessionID: string,
     followUps: Array<{ title: string; description: string; acceptanceCriteria: string[] }>,

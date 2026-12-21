@@ -485,7 +485,6 @@ export class TeamManager {
       if (candidates.length === 0) break
 
       for (const taskID of candidates) {
-        const task = tasks.find((item) => item.id === taskID)!
         const reason = report.diagnostics.find((item) => item.taskID === taskID)?.message ??
           "Task cannot progress automatically."
         await this.blockTask(teamID, taskID, reason)

@@ -1,4 +1,5 @@
 import type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
+import { diagnoseTeam as buildTeamDiagnostics, type TeamDiagnosticReport } from "./diagnostics.js"
 import { StateStore } from "../storage/state.js"
 
 export interface CreateTeamInput {
@@ -447,7 +448,7 @@ export class TeamManager {
   async blockTask(teamID: string, taskID: string, reason: string): Promise<TaskRecord> {
     assertNonEmpty(reason, "Task block reason")
     const task = await this.getTask(teamID, taskID)
-    if (task.status !== "review" && task.status !== "ready" && task.status !== "failed") {
+    if (task.status !== "pending" && task.status !== "review" && task.status !== "ready" && task.status !== "failed") {
       throw new Error(`Cannot block a task in ${task.status} state`)
     }
     const now = Date.now()
@@ -461,6 +462,87 @@ export class TeamManager {
     await this.store.saveTask(updated)
     await this.event(teamID, "task.blocked", { taskID, reason: reason.trim() }, taskID)
     return updated
+  }
+
+  /**
+   * Diagnoses scheduling deadlocks and converts tasks that cannot progress into
+   * an explicit blocked state. Repeats analysis so blocked dependencies are
+   * propagated to their dependants in the same pass.
+   */
+  async diagnoseTeam(teamID: string): Promise<TeamDiagnosticReport> {
+    let team = await this.get(teamID)
+    let tasks = await this.listTasks(teamID)
+    const diagnostics: TeamDiagnosticReport["diagnostics"] = []
+    const blocked = new Set<string>()
+
+    for (let pass = 0; pass <= tasks.length; pass++) {
+      const report = buildTeamDiagnostics(team, tasks)
+      diagnostics.push(...report.diagnostics)
+      const candidates = report.blockedTaskIDs.filter((id) => {
+        const task = tasks.find((item) => item.id === id)
+        return task && ["pending", "ready", "failed", "review"].includes(task.status)
+      })
+      if (candidates.length === 0) break
+
+      for (const taskID of candidates) {
+        const task = tasks.find((item) => item.id === taskID)!
+        const reason = report.diagnostics.find((item) => item.taskID === taskID)?.message ??
+          "Task cannot progress automatically."
+        await this.blockTask(teamID, taskID, reason)
+        blocked.add(taskID)
+      }
+      tasks = await this.listTasks(teamID)
+    }
+
+    team = await this.get(teamID)
+    const finalReport = buildTeamDiagnostics(team, tasks)
+    const uniqueDiagnostics = [...new Map(
+      [...diagnostics, ...finalReport.diagnostics].map((item) => [`${item.taskID}:${item.code}`, item]),
+    ).values()]
+    const hasActiveWork = tasks.some((task) => task.status === "running" || task.status === "review")
+    const hasRetryableWork = tasks.some((task) =>
+      ["pending", "ready", "failed"].includes(task.status) &&
+      task.attempts < team.iterationLimit &&
+      !!task.assigneeID &&
+      team.participants.some((participant) =>
+        participant.id === task.assigneeID &&
+        (participant.role === "developer" || participant.role === "custom"),
+      ) &&
+      task.dependsOn.every((id) => tasks.some((dependency) => dependency.id === id && dependency.status === "completed")),
+    )
+    if (team.status === "running" && !hasActiveWork && !hasRetryableWork &&
+      tasks.some((task) => task.status === "blocked" || task.status === "failed")) {
+      await this.setStatus(teamID, "failed")
+      team = await this.get(teamID)
+      await this.event(teamID, "team.deadlocked", {
+        blockedTaskIDs: tasks.filter((task) => task.status === "blocked").map((task) => task.id),
+        reason: "No task can be started and no active execution can make progress.",
+      })
+    }
+
+    const blockedTaskIDs = tasks.filter((task) => task.status === "blocked").map((task) => task.id)
+    const retryableTaskIDs = tasks.filter((task) =>
+      ["pending", "ready", "failed"].includes(task.status) && task.attempts < team.iterationLimit,
+    ).map((task) => task.id)
+    const healthyTaskIDs = tasks.filter((task) =>
+      ["running", "review", "completed"].includes(task.status),
+    ).map((task) => task.id)
+    const report: TeamDiagnosticReport = {
+      teamID,
+      checkedAt: Date.now(),
+      diagnostics: uniqueDiagnostics,
+      blockedTaskIDs,
+      retryableTaskIDs,
+      healthyTaskIDs,
+      canProgress: hasActiveWork || hasRetryableWork,
+    }
+    await this.event(teamID, "team.diagnostics_completed", {
+      blockedTaskIDs: report.blockedTaskIDs,
+      retryableTaskIDs: report.retryableTaskIDs,
+      canProgress: report.canProgress,
+      newlyBlockedTaskIDs: [...blocked],
+    })
+    return report
   }
 
   /**

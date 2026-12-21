@@ -373,6 +373,10 @@ export class TeamManager {
   }
 
   async attachCoordinatorSession(teamID: string, sessionID: string): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, () => this.attachCoordinatorSessionUnlocked(teamID, sessionID))
+  }
+
+  private async attachCoordinatorSessionUnlocked(teamID: string, sessionID: string): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot start coordinator while team is ${team.status}`)
     if (team.coordinatorSessionID) throw new Error("A coordinator session is already assigned to this team")
@@ -506,9 +510,14 @@ export class TeamManager {
   }
 
   async attachReviewSession(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.attachReviewSessionUnlocked(teamID, taskID, reviewerID, sessionID))
+  }
+
+  private async attachReviewSessionUnlocked(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot attach a reviewer session to a task in ${task.status} state`)
     const team = await this.get(teamID)
+    if (team.status !== "running") throw new Error(`Cannot attach a reviewer session while team is ${team.status}`)
     const reviewer = team.participants.find((item) => item.id === reviewerID && item.role === "reviewer")
     if (!reviewer) throw new Error("Only a reviewer participant can own a review session")
     const now = Date.now()

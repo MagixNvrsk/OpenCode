@@ -23,6 +23,7 @@ export interface CreateTaskInput {
   /** Internal provenance for idempotent Coordinator follow-up recovery. */
   origin?: "coordinator"
   coordinatorSessionID?: string
+  coordinatorFollowUpIndex?: number
 }
 
 const TEAM_TRANSITIONS: Record<TeamStatus, readonly TeamStatus[]> = {
@@ -253,6 +254,9 @@ export class TeamManager {
       acceptanceCriteria: input.acceptanceCriteria ?? [],
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.coordinatorSessionID ? { coordinatorSessionID: input.coordinatorSessionID } : {}),
+      ...(input.coordinatorFollowUpIndex !== undefined
+        ? { coordinatorFollowUpIndex: input.coordinatorFollowUpIndex }
+        : {}),
       attempts: 0,
       createdAt: now,
       updatedAt: now,
@@ -458,15 +462,15 @@ export class TeamManager {
       throw new Error("Coordinator session is no longer authorized to add follow-up tasks")
     }
     const existing = await this.store.listTasks(teamID)
-    const baseTasks = existing.filter((task) => task.origin !== "coordinator")
     const priorFollowUps = existing
       .filter((task) => task.origin === "coordinator" && task.coordinatorSessionID === sessionID)
-      .sort((left, right) => left.createdAt - right.createdAt)
-    if (baseTasks.some((task) => task.status !== "completed")) {
-      throw new Error("Coordinator follow-up tasks require all original tasks to be completed")
-    }
-    if (existing.some((task) => task.origin === "coordinator" && task.coordinatorSessionID !== sessionID)) {
-      throw new Error("Another Coordinator session already owns follow-up tasks")
+      .sort((left, right) =>
+        (left.coordinatorFollowUpIndex ?? Number.MAX_SAFE_INTEGER) -
+        (right.coordinatorFollowUpIndex ?? Number.MAX_SAFE_INTEGER),
+      )
+    const previousTasks = existing.filter((task) => !priorFollowUps.includes(task))
+    if (previousTasks.some((task) => task.status !== "completed")) {
+      throw new Error("Coordinator follow-up tasks require all previous tasks to be completed")
     }
     if (priorFollowUps.length > followUps.length) {
       throw new Error("Persisted Coordinator follow-up batch is longer than the recovered decision")
@@ -475,6 +479,7 @@ export class TeamManager {
       const persisted = priorFollowUps[index]
       const proposed = followUps[index]
       if (
+        persisted.coordinatorFollowUpIndex !== index ||
         persisted.title !== proposed.title.trim() ||
         persisted.description !== proposed.description ||
         JSON.stringify(persisted.acceptanceCriteria) !== JSON.stringify(proposed.acceptanceCriteria)
@@ -501,6 +506,7 @@ export class TeamManager {
         acceptanceCriteria: followUp.acceptanceCriteria,
         origin: "coordinator",
         coordinatorSessionID: sessionID,
+        coordinatorFollowUpIndex: created.length,
       })
       created.push(task)
     }

@@ -1,12 +1,11 @@
 /**
- * Session.Info stores timestamps as Effect DateTime.Utc values. The busy
- * timestamp newer than idle (or no idle timestamp yet) means the session still
- * has an execution in progress, including one resumed at startup.
+ * Session.Info exposes busy and idle as millisecond timestamps. A newer
+ * busy timestamp (or no idle timestamp yet) means execution is still active.
  */
 export function isSessionExecutionActive(time: {
-  busy?: { epochMillis: number }
-  idle?: { epochMillis: number }
+  busy?: number
+  idle?: number
 }): boolean {
-  if (!time.busy) return false
-  return !time.idle || time.busy.epochMillis > time.idle.epochMillis
+  if (time.busy === undefined) return false
+  return time.idle === undefined || time.busy > time.idle
 }

@@ -30,6 +30,8 @@ export interface TeamRecord {
   /** Stale activity triggers a liveness probe, not immediate termination. */
   heartbeatTimeoutMs?: number
   coordinatorSessionID?: string
+  /** Reserved before Coordinator session creation for idempotent restart recovery. */
+  pendingCoordinatorSessionID?: string
   /** Stable prompt ID reused when Coordinator dispatch outcome is ambiguous. */
   coordinatorMessageID?: string
   coordinatorStartedAt?: number
@@ -55,6 +57,8 @@ export interface TaskRecord {
   review?: { approved: boolean; feedback: string; reviewedAt: number }
   reviewerID?: string
   reviewerSessionID?: string
+  /** Reserved before Reviewer session creation for idempotent restart recovery. */
+  pendingReviewerSessionID?: string
   /** Stable prompt ID reused when Reviewer dispatch outcome is ambiguous. */
   reviewerMessageID?: string
   /** Marks tasks proposed by the Coordinator for automatic execution. */

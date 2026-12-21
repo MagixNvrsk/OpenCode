@@ -16,6 +16,16 @@ function reservationID(prefix: "ses" | "msg", kind: string, teamID: string, owne
   return `${prefix}_${digest}`
 }
 
+/** Reviewer sessions deny every permission by default and explicitly allow read-only capabilities. */
+const REVIEWER_SESSION_PERMISSIONS = [
+  { action: "*", resource: "*", effect: "deny" },
+  { action: "read", resource: "*", effect: "allow" },
+  { action: "glob", resource: "*", effect: "allow" },
+  { action: "grep", resource: "*", effect: "allow" },
+  { action: "skill", resource: "*", effect: "allow" },
+  { action: "external_directory", resource: "*", effect: "allow" },
+] as const
+
 function isMissingSessionError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false
   const value = error as {
@@ -419,6 +429,7 @@ export class ParticipantRuntime {
       const created = await this.context.session.create({
         id: reservation.sessionID,
         title: `[${team.name}] Review: ${task.title}`,
+        permissions: REVIEWER_SESSION_PERMISSIONS,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),
       })

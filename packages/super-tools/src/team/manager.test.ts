@@ -61,6 +61,29 @@ describe("TeamManager", () => {
     expect(retried.dispatchMessageID).not.toBe(first.dispatchMessageID)
   })
 
+  it("clears a preserved prompt ID when its participant session is invalidated", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Deleted session prompt key" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "deleted_session")
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Recover deleted session", description: "Use a new session.", assigneeID: "developer",
+    })
+    const started = await manager.startTask(team.id, task.id)
+    await manager.failTask(team.id, task.id, "Ambiguous delivery", { preserveDispatchMessageID: true })
+
+    expect(await manager.invalidateParticipantSession(
+      team.id, "developer", "deleted_session", "session not found",
+    )).toBe(true)
+    expect((await manager.getTask(team.id, task.id)).dispatchMessageID).toBeUndefined()
+    expect((await manager.get(team.id)).participants.find((item) => item.id === "developer")?.sessionID)
+      .toBeUndefined()
+    expect(started.dispatchMessageID).toMatch(/^msg_/)
+  })
+
   it("enforces valid team status transitions", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Lifecycle" })

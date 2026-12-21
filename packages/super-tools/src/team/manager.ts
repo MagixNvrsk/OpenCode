@@ -917,7 +917,7 @@ export class TeamManager {
     )
     if (team.status === "running" && !hasActiveWork && !hasRetryableWork &&
       tasks.some((task) => task.status === "blocked" || task.status === "failed")) {
-      await this.setStatus(teamID, "failed")
+      await this.setStatusUnlocked(teamID, "failed")
       team = await this.get(teamID)
       await this.event(teamID, "team.deadlocked", {
         blockedTaskIDs: tasks.filter((task) => task.status === "blocked").map((task) => task.id),

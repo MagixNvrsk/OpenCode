@@ -194,7 +194,7 @@ export default Plugin.define({
 
     context.keymap.layer(() => ({ commands: [
       { id: "super-tools.manage", title: "Manage Super Tools teams", description: "Create and control teams, participants and tasks", group: "Super Tools", palette: true, bind: "ctrl+shift+t", run: () => { void manage() } },
-      { id: "super-tools.approvals", title: "Review Super Tools approvals", description: "Approve or reject tasks waiting for human sign-off", group: "Super Tools", palette: true, bind: "ctrl+shift+a", run: () => { void approvals().catch((error) => context.ui.toast.show({ title: "Super Tools request failed", message: failure(error), variant: "error" })) } },
+      { id: "super-tools.approvals", title: "Review Super Tools approvals", description: "Approve or reject tasks waiting for human sign-off", group: "Super Tools", palette: true, bind: "ctrl+alt+shift+a", run: () => { void approvals().catch((error) => context.ui.toast.show({ title: "Super Tools request failed", message: failure(error), variant: "error" })) } },
     ] }))
   },
 })

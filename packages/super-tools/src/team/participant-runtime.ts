@@ -184,8 +184,30 @@ export class ParticipantRuntime {
     const participant = this.requireParticipant(team.participants, input.participantID)
 
     if (participant.sessionID) {
-      const existing = await this.context.session.get({ sessionID: participant.sessionID })
-      return existing.id
+      try {
+        const existing = await this.context.session.get({ sessionID: participant.sessionID })
+        return existing.id
+      } catch (error) {
+        const staleSessionID = participant.sessionID
+        const invalidated = await this.teams.invalidateParticipantSession(
+          input.teamID,
+          input.participantID,
+          staleSessionID,
+          error instanceof Error ? error.message : String(error),
+        )
+        if (!invalidated) {
+          // Another execution may have replaced the session while the lookup
+          // was failing. Prefer that newer assignment instead of overwriting it.
+          const latest = this.requireParticipant(
+            (await this.teams.get(input.teamID)).participants,
+            input.participantID,
+          )
+          if (latest.sessionID && latest.sessionID !== staleSessionID) {
+            const replacement = await this.context.session.get({ sessionID: latest.sessionID })
+            return replacement.id
+          }
+        }
+      }
     }
 
     let model = participant.model

@@ -613,6 +613,7 @@ describe("participant session monitor", () => {
     let queue: ReturnType<typeof createEventQueue> | undefined
     let interruptCalls = 0
     let reviewCalls = 0
+    let fakeNow = Date.now() + 2_000
     const context = {
       event: {
         subscribe: ({ signal }: { signal: AbortSignal }) => {
@@ -630,12 +631,13 @@ describe("participant session monitor", () => {
       executeReview: async ({ teamID, taskID }: { teamID: string; taskID: string }) => {
         reviewCalls++
         await teams.attachReviewSession(teamID, taskID, "reviewer", "new_review_session")
+        fakeNow = Date.now()
         return { sessionID: "new_review_session", taskID }
       },
     } as unknown as ParticipantRuntime
     const stop = monitorParticipantSessions(context, teams, participants, {
       watchdogIntervalMs: 2,
-      now: () => Date.now() + 2_000,
+      now: () => fakeNow,
     })
     try {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -663,6 +665,7 @@ describe("participant session monitor", () => {
     let queue: ReturnType<typeof createEventQueue> | undefined
     let interruptCalls = 0
     let coordinatorCalls = 0
+    let fakeNow = Date.now() + 2_000
     const context = {
       event: {
         subscribe: ({ signal }: { signal: AbortSignal }) => {
@@ -680,12 +683,13 @@ describe("participant session monitor", () => {
       executeCoordinator: async ({ teamID }: { teamID: string }) => {
         coordinatorCalls++
         await teams.attachCoordinatorSession(teamID, "new_coordinator_session")
+        fakeNow = Date.now()
         return { sessionID: "new_coordinator_session" }
       },
     } as unknown as ParticipantRuntime
     const stop = monitorParticipantSessions(context, teams, participants, {
       watchdogIntervalMs: 2,
-      now: () => Date.now() + 2_000,
+      now: () => fakeNow,
     })
     try {
       for (let attempt = 0; attempt < 100; attempt++) {

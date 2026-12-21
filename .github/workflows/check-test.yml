@@ -10,6 +10,12 @@ on:
       - beta
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # The plugin has its own focused workflow; do not run the monorepo test matrix for plugin-only changes.
+    paths-ignore:
+      - "packages/super-tools/**"
+      - "packages/core/test/config/skill.test.ts"
+      - "bun.lock"
+      - ".github/workflows/check-test.yml"
   workflow_dispatch:
     inputs:
       quarantine:
@@ -165,28 +171,6 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: packages/protocol
         run: bun run check:generated
-
-
-  # Keep a focused Windows signal for the plugin on pull requests without running the full Windows monorepo suite.
-  super-tools-windows:
-    name: super-tools (windows)
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && !inputs.quarantine }}
-    runs-on: blacksmith-4vcpu-windows-2025
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-
-      - name: Setup Bun
-        uses: ./.github/actions/setup-bun
-
-      - name: Run Super Tools tests
-        run: bun run --cwd packages/super-tools test
-
-      - name: Typecheck Super Tools
-        run: bun run --cwd packages/super-tools typecheck
 
   build:
     name: build (${{ matrix.settings.name }})

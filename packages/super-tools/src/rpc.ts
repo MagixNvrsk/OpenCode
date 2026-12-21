@@ -143,6 +143,7 @@ const definition = Rpc.define({
     "team.create": { input: teamCreateInput, output: jsonObject },
     "team.list": { input: emptyInput, output: jsonObject },
     "team.get": { input: teamIdInput, output: jsonObject },
+    "team.cancel": { input: teamIdInput, output: jsonObject },
     "participant.add": { input: participantAddInput, output: jsonObject },
     "task.create": { input: taskCreateInput, output: jsonObject },
     "task.start": { input: taskIDInput, output: jsonObject },
@@ -191,6 +192,10 @@ export async function registerSuperToolsRpc(
       return teams.create(input)
     },
     "team.list": async () => ({ teams: await teams.list() }),
+    "team.cancel": async (raw) => {
+      const input = raw as TeamIDArgs
+      return participants.cancelTeam(input.teamID)
+    },
     "team.get": async (raw) => {
       const input = raw as TeamIDArgs
       return { team: await teams.get(input.teamID), tasks: await teams.listTasks(input.teamID) }

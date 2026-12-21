@@ -97,7 +97,7 @@ const SuperTools = Plugin.define({
                 current.reviewerID === reviewer.id &&
                 current.reviewerSessionID === previousSessionID
               ) {
-                const reviewed = await teams.reviewTask(team.id, task.id, {
+                await teams.reviewTask(team.id, task.id, {
                   reviewerID: reviewer.id,
                   approved: decision.approved,
                   feedback: decision.feedback,

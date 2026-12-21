@@ -34,6 +34,8 @@ The package coordinates independent AI participants through separate OpenCode se
 - Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
 - Dependency-aware initial task scheduler: `team.start` launches all currently unblocked assigned tasks, runs independent tasks concurrently across participants, and starts newly unblocked tasks after successful review. Each participant still has at most one running task; Coordinator follow-ups remain sequential.
 - RPC control surface for teams, participants, and tasks, including `team.start`, `task.execute`, safe-point pause, and resume.
+- Per-team hard execution deadlines and persisted Developer / Reviewer / Coordinator heartbeat timestamps; stale heartbeats trigger liveness probes while hard deadlines interrupt and recover stalled stages.
+- Startup requeues retryable Developer work after session reconciliation, preserving active sessions and respecting per-participant concurrency and iteration limits.
 
 ## RPC methods
 
@@ -101,12 +103,11 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Interrupted Developer tasks are made retryable but are not automatically re-executed after restart; active Developer executions continue without duplication.
 - Team cancellation is exposed through `team.cancel`; the cancelled state is persisted before session interrupts begin, immediately revoking authorization for late Developer results, Reviewer decisions, and Coordinator outcomes. Active Developer, Reviewer, and Coordinator sessions are then interrupted, and running tasks are marked failed.
 - Pause is deliberately checkpoint-only: `team.pause` rejects while any task is running or awaiting review, or while a Coordinator session is assigned. It does not interrupt sessions or discard in-flight results. Once the team reaches a safe checkpoint, it enters `paused`; the scheduler does not start more work until `team.resume` returns it to `running`. Both transitions are persisted and audited. A paused team survives restart as paused.
-- Timeout handling, worktree isolation, and UI adapters still need implementation.
+- Worktree isolation and UI adapters still need implementation. Execution timeout defaults to 30 minutes and heartbeat staleness to 5 minutes; both are configurable per team (1 second–24 hours, with heartbeat timeout no greater than the execution timeout). A stale heartbeat alone never kills an active session: the watchdog uses the hard deadline for interruption.
 - GitHub CI and local typecheck/tests must pass before merging.
 
 ## Scheduling diagnostics\n\nCall `team.diagnose` to inspect scheduling health. The diagnostic pass detects missing or ineligible assignees, missing dependencies, dependencies that have become blocked/failed/cancelled, dependency cycles in persisted state, and exhausted retry limits. Unrecoverable tasks are moved to `blocked`; that state is terminal for automatic scheduling and requires reassignment or human intervention. If no active or eligible work remains, the team moves from `running` to `failed` instead of remaining indefinitely active. Diagnostics are written to the team audit log (`team.diagnostics_completed` and `team.deadlocked`).\n\nThis pass is deterministic and safe to repeat. It does not interrupt running sessions or time out work based only on elapsed wall-clock time; heartbeat-based stall detection is a separate follow-up because a long-running model call is not necessarily stalled.\n\n## Next milestones
 
-1. Add end-to-end orchestration tests for restart recovery, transcript replay, and event ordering.
-2. Add richer human approval controls and configurable execution timeouts / heartbeat-based stall detection.
-3. Add timeout handling and stronger end-to-end cancellation race tests.
-4. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.
+1. Expand end-to-end orchestration coverage for transcript replay, restart races, and concurrent cancellation.
+2. Add richer human approval controls.
+3. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

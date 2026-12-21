@@ -101,6 +101,58 @@ describe("ParticipantRuntime", () => {
     expect(prompts).toHaveLength(1)
   })
 
+  it("coalesces concurrent Coordinator starts into one session and prompt", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Concurrent Coordinator start" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Approved task", description: "Ready for final synthesis.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Verified implementation.")
+    await teams.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })
+
+    let createCalls = 0
+    let promptCalls = 0
+    let releaseCreate!: () => void
+    let markCreateStarted!: () => void
+    const createGate = new Promise<void>((resolve) => { releaseCreate = resolve })
+    const createStarted = new Promise<void>((resolve) => { markCreateStarted = resolve })
+    const context = {
+      session: {
+        create: async () => {
+          createCalls++
+          markCreateStarted()
+          await createGate
+          return { id: "coordinator_session" }
+        },
+        prompt: async () => { promptCalls++ },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const first = runtime.executeCoordinator({ teamID: team.id })
+    await createStarted
+    const second = runtime.executeCoordinator({ teamID: team.id })
+    releaseCreate()
+    const [firstResult, secondResult] = await Promise.all([first, second])
+
+    expect(firstResult).toEqual({ sessionID: "coordinator_session" })
+    expect(secondResult).toEqual(firstResult)
+    expect(createCalls).toBe(1)
+    expect(promptCalls).toBe(1)
+    expect((await teams.get(team.id)).coordinatorSessionID).toBe("coordinator_session")
+  })
+
   it("coalesces concurrent cancellation requests into one interrupt pass", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Concurrent cancellation" })

@@ -35,6 +35,10 @@ export class ParticipantRuntime {
     }
     if (team.coordinatorSessionID) sessionIDs.add(team.coordinatorSessionID)
 
+    // Persist cancellation before awaiting interrupts so late execution callbacks
+    // immediately lose authorization to submit results or review decisions.
+    await this.teams.setStatus(teamID, "cancelled")
+
     let interruptedSessions = 0
     for (const sessionID of sessionIDs) {
       try {
@@ -53,7 +57,6 @@ export class ParticipantRuntime {
         await this.teams.failTask(teamID, task.id, "Team was cancelled; the active execution was interrupted.")
       }
     }
-    await this.teams.setStatus(teamID, "cancelled")
     await this.teams.recordEvent(teamID, "team.cancelled", {
       interruptedSessions,
       affectedTasks: tasks.filter((task) => task.status === "running" || task.status === "review").length,

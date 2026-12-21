@@ -437,7 +437,12 @@ export class TeamManager {
     }
     // Startup transcript replay may reach this point more than once if the host
     // stopped after persisting the outcome but before accepting follow-up tasks.
-    if (team.coordinatorOutcome === outcome && team.finalReport === report.trim()) return team
+    if (team.coordinatorOutcome === outcome && team.finalReport === report.trim()) {
+      // A crash may occur after persisting a completed outcome but before the
+      // terminal team transition. Replay must finish that transition.
+      if (outcome === "completed" && team.status === "running") return this.setStatus(teamID, "completed")
+      return team
+    }
     const updated = { ...team, coordinatorOutcome: outcome, finalReport: report.trim(), updatedAt: Date.now() }
     await this.store.saveTeam(updated)
     await this.event(

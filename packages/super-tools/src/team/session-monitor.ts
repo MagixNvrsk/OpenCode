@@ -117,6 +117,8 @@ export function monitorParticipantSessions(
           if (!reviewer) continue
           try {
             const session = await context.session.get({ sessionID: task.reviewerSessionID })
+            // Upgrade persisted Reviewer sessions before allowing recovered work to continue.
+            await participants.enforceReviewerPermissions(task.reviewerSessionID)
             if (!isSessionExecutionActive(session.time)) continue
             modes.set(task.reviewerSessionID, {
               kind: "review",

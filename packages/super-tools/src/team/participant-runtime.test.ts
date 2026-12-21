@@ -145,6 +145,79 @@ describe("ParticipantRuntime", () => {
     expect((await teams.get(team.id)).status).toBe("cancelled")
   })
 
+  it("serializes a task start with cancellation and interrupts the task that won the race", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Start versus cancellation" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.attachSession(team.id, "developer", "developer_session")
+    const task = await teams.createTask(team.id, {
+      title: "Racing task", description: "Start while cancellation is requested.", assigneeID: "developer",
+    })
+    await teams.startTeam(team.id)
+
+    const originalGetTask = teams.getTask.bind(teams)
+    let releaseStart!: () => void
+    let markStartEntered!: () => void
+    let blocked = false
+    const startGate = new Promise<void>((resolve) => { releaseStart = resolve })
+    const startEntered = new Promise<void>((resolve) => { markStartEntered = resolve })
+    teams.getTask = async (teamID: string, taskID: string) => {
+      if (taskID === task.id && !blocked) {
+        blocked = true
+        markStartEntered()
+        await startGate
+      }
+      return originalGetTask(teamID, taskID)
+    }
+
+    const interrupted: string[] = []
+    const context = {
+      session: {
+        interrupt: async ({ sessionID }: { sessionID: string }) => { interrupted.push(sessionID) },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const starting = teams.startTask(team.id, task.id)
+    await startEntered
+    const cancelling = runtime.cancelTeam(team.id)
+    releaseStart()
+
+    await starting
+    const result = await cancelling
+
+    expect(result).toEqual({ interruptedSessions: 1, failedTasks: 1 })
+    expect(interrupted).toEqual(["developer_session"])
+    expect((await teams.getTask(team.id, task.id)).status).toBe("failed")
+    expect((await teams.get(team.id)).status).toBe("cancelled")
+  })
+
+  it("does not dispatch a participant prompt after cancellation", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "No late prompt" })
+    await teams.setStatus(team.id, "running")
+    let promptCalls = 0
+    const context = {
+      session: {
+        interrupt: async () => {},
+        prompt: async () => { promptCalls++ },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await runtime.cancelTeam(team.id)
+    await expect(runtime.sendTask({
+      teamID: team.id,
+      participantID: "developer",
+      sessionID: "late_session",
+      instructions: "Follow the role.",
+      task: "Do not run after cancellation.",
+    })).rejects.toThrow("Cannot dispatch prompts while team is cancelled")
+    expect(promptCalls).toBe(0)
+  })
+
   it("revokes team work before interrupting Developer, Reviewer, and Coordinator sessions", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Cancellation propagation" })

@@ -229,12 +229,14 @@ export function monitorParticipantSessions(
               } else {
                 const current = await teams.getTask(team.id, task.id)
                 if (current.status !== "review" || current.reviewerSessionID !== sessionID) continue
+                const reason = health === "timed_out" ? "reviewer_execution_timeout" : "reviewer_session_inactive"
                 await teams.recordEvent(team.id, "task.review_execution_recovered", {
                   taskID: task.id,
                   reviewerID: task.reviewerID,
                   reviewerSessionID: sessionID,
-                  reason: health === "timed_out" ? "reviewer_execution_timeout" : "reviewer_session_inactive",
+                  reason,
                 }, task.id)
+                await teams.releaseReviewSession(team.id, task.id, sessionID, reason)
                 try {
                   await participants.executeReview({ teamID: team.id, taskID: task.id })
                 } catch (error) {
@@ -605,8 +607,9 @@ export function monitorParticipantSessions(
           const team = await teams.get(mode.teamID)
           if (team.status === "running" && current.status === "review" &&
             current.reviewerSessionID === sessionID) {
-            // Replace a terminal Reviewer execution immediately. The watchdog is
-            // reserved for sessions that stop producing events without a terminal signal.
+            // A terminal event confirms that this session cannot complete the review.
+            // Release its durable dispatch key before creating a replacement session.
+            await teams.releaseReviewSession(mode.teamID, mode.taskID, sessionID, "terminal_execution_event")
             try {
               await participants.executeReview({ teamID: mode.teamID, taskID: mode.taskID })
               await teams.recordEvent(mode.teamID, "task.review_execution_restarted", {

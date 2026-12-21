@@ -204,11 +204,13 @@ describe("participant session monitor", () => {
     const stop = monitorParticipantSessions(context, teams, participants)
     for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
     expect(queue).toBeDefined()
-    queue!.push({
+    const reviewerCompleted = {
       type: "session.execution.succeeded",
       created: 30,
       data: { sessionID: "reviewer_session" },
-    })
+    }
+    queue!.push(reviewerCompleted)
+    queue!.push({ ...reviewerCompleted, created: 31 })
 
     try {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -216,7 +218,9 @@ describe("participant session monitor", () => {
         await new Promise((resolve) => setTimeout(resolve, 1))
       }
       expect((await teams.getTask(team.id, task.id)).status).toBe("completed")
-      expect((await teams.listEvents(team.id)).map((event) => event.type)).toContain("task.review_approved")
+      const eventTypes = (await teams.listEvents(team.id)).map((event) => event.type)
+      expect(eventTypes).toContain("task.review_approved")
+      expect(eventTypes.filter((type) => type === "task.review_approved")).toHaveLength(1)
     } finally {
       stop()
     }
@@ -277,11 +281,13 @@ describe("participant session monitor", () => {
     const stop = monitorParticipantSessions(context, teams, participants)
     for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
     expect(queue).toBeDefined()
-    queue!.push({
+    const coordinatorCompleted = {
       type: "session.execution.succeeded",
       created: 30,
       data: { sessionID: "coordinator_session" },
-    })
+    }
+    queue!.push(coordinatorCompleted)
+    queue!.push({ ...coordinatorCompleted, created: 31 })
 
     try {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -292,7 +298,9 @@ describe("participant session monitor", () => {
       expect(recovered.status).toBe("completed")
       expect(recovered.coordinatorOutcome).toBe("completed")
       expect(recovered.finalReport).toContain("All approved work is complete.")
-      expect((await teams.listEvents(team.id)).map((event) => event.type)).toContain("team.coordinator_completed")
+      const eventTypes = (await teams.listEvents(team.id)).map((event) => event.type)
+      expect(eventTypes).toContain("team.coordinator_completed")
+      expect(eventTypes.filter((type) => type === "team.coordinator_completed")).toHaveLength(1)
     } finally {
       stop()
     }

@@ -271,6 +271,43 @@ describe("TeamManager", () => {
     expect((await manager.getTask(team.id, task.id)).status).toBe("ready")
   })
 
+  it("rejects a late Developer result after team cancellation", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Cancelled Developer callback" })
+    const task = await manager.createTask(team.id, {
+      title: "Implement feature", description: "This execution will be cancelled.",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.setStatus(team.id, "cancelled")
+    await manager.failTask(team.id, task.id, "Team was cancelled")
+
+    await expect(manager.submitTaskResult(team.id, task.id, "Late result"))
+      .rejects.toThrow("Cannot submit task results while team is cancelled")
+    expect((await manager.getTask(team.id, task.id)).status).toBe("failed")
+  })
+
+  it("rejects a late Reviewer decision after team cancellation", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Cancelled Reviewer callback" })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const task = await manager.createTask(team.id, {
+      title: "Review implementation", description: "A decision arrives after cancellation.",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Implementation result")
+    await manager.attachReviewSession(team.id, task.id, "reviewer", "review_session")
+    await manager.setStatus(team.id, "cancelled")
+
+    await expect(manager.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer",
+      approved: true,
+      expectedSessionID: "review_session",
+    })).rejects.toThrow("Cannot review tasks while team is cancelled")
+    expect((await manager.getTask(team.id, task.id)).status).toBe("review")
+  })
+
   it("rejects a recovered review decision from a stale reviewer session", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Stale reviewer recovery" })

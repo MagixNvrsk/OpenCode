@@ -14,6 +14,7 @@ import { TeamManager } from "../team/manager.js"
  */
 export class ParticipantRuntime {
   private readonly scheduling = new Map<string, Promise<string[]>>()
+  private readonly cancellations = new Map<string, Promise<{ interruptedSessions: number; failedTasks: number }>>()
 
   constructor(
     private readonly context: Plugin.Context,
@@ -79,6 +80,19 @@ export class ParticipantRuntime {
   }
 
   async cancelTeam(teamID: string): Promise<{ interruptedSessions: number; failedTasks: number }> {
+    const existing = this.cancellations.get(teamID)
+    if (existing) return existing
+
+    const cancellation = this.cancelTeamOnce(teamID)
+    this.cancellations.set(teamID, cancellation)
+    try {
+      return await cancellation
+    } finally {
+      if (this.cancellations.get(teamID) === cancellation) this.cancellations.delete(teamID)
+    }
+  }
+
+  private async cancelTeamOnce(teamID: string): Promise<{ interruptedSessions: number; failedTasks: number }> {
     const team = await this.teams.get(teamID)
     if (team.status === "completed" || team.status === "cancelled") {
       throw new Error(`Cannot cancel a ${team.status} team`)

@@ -738,6 +738,64 @@ describe("ParticipantRuntime", () => {
     expect((await teams.get(team.id)).status).toBe("cancelled")
   })
 
+  it("creates Reviewer sessions with an explicit read-only OpenCode permission policy", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Reviewer permission boundary" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Permission review", description: "Inspect implementation evidence.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation evidence.")
+
+    let createInput: { permissions?: Array<{ action: string; resource: string; effect: "allow" | "deny" | "ask" }> } | undefined
+    const context = {
+      session: {
+        create: async (input: typeof createInput) => {
+          createInput = input
+          return { id: "reviewer_read_only_session" }
+        },
+        prompt: async () => {},
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await runtime.executeReview({ teamID: team.id, taskID: task.id })
+
+    const permissions = createInput?.permissions
+    expect(permissions).toBeDefined()
+    expect(permissions?.[0]).toEqual({ action: "*", resource: "*", effect: "deny" })
+    expect(permissions?.slice(1)).toEqual([
+      { action: "read", resource: "*", effect: "allow" },
+      { action: "glob", resource: "*", effect: "allow" },
+      { action: "grep", resource: "*", effect: "allow" },
+      { action: "skill", resource: "*", effect: "allow" },
+      { action: "external_directory", resource: "*", effect: "allow" },
+    ])
+
+    // OpenCode evaluates the last matching session rule; the catch-all deny
+    // therefore blocks every capability not explicitly listed above.
+    const effect = (action: string) =>
+      permissions?.findLast((rule) => rule.action === "*" || rule.action === action)?.effect ?? "ask"
+    expect(effect("read")).toBe("allow")
+    expect(effect("glob")).toBe("allow")
+    expect(effect("grep")).toBe("allow")
+    expect(effect("skill")).toBe("allow")
+    expect(effect("external_directory")).toBe("allow")
+    expect(effect("edit")).toBe("deny")
+    expect(effect("write")).toBe("deny")
+    expect(effect("patch")).toBe("deny")
+    expect(effect("bash")).toBe("deny")
+    expect(effect("subagent")).toBe("deny")
+    expect(effect("webfetch")).toBe("deny")
+  })
+
   it("reuses the same Reviewer session and message ID after an ambiguous prompt failure", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Reviewer ambiguous delivery" })

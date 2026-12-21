@@ -126,23 +126,60 @@ export class TeamManager {
   }
 
   async attachSession(teamID: string, participantID: string, sessionID: string): Promise<TeamRecord> {
-    const team = await this.get(teamID)
-    const participant = team.participants.find((item) => item.id === participantID)
-    if (!participant) throw new Error(`Participant not found: ${participantID}`)
-    if (participant.sessionID && participant.sessionID !== sessionID) {
-      throw new Error(`Participant already has a session: ${participant.sessionID}`)
-    }
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      const participant = team.participants.find((item) => item.id === participantID)
+      if (!participant) throw new Error(`Participant not found: ${participantID}`)
+      if (participant.sessionID && participant.sessionID !== sessionID) {
+        throw new Error(`Participant already has a session: ${participant.sessionID}`)
+      }
+      if (participant.sessionID === sessionID) return team
 
-    const updated = {
-      ...team,
-      participants: team.participants.map((item) =>
-        item.id === participantID ? { ...item, sessionID } : item,
-      ),
-      updatedAt: Date.now(),
-    }
-    await this.store.saveTeam(updated)
-    await this.event(teamID, "participant.session_attached", { participantID, sessionID })
-    return updated
+      const updated = {
+        ...team,
+        participants: team.participants.map((item) =>
+          item.id === participantID ? { ...item, sessionID } : item,
+        ),
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTeam(updated)
+      await this.event(teamID, "participant.session_attached", { participantID, sessionID })
+      return updated
+    })
+  }
+
+  /**
+   * Clears a participant's session only when it still matches the stale ID
+   * observed by the caller. This prevents recovery from erasing a replacement
+   * session attached concurrently by another execution.
+   */
+  async invalidateParticipantSession(
+    teamID: string,
+    participantID: string,
+    expectedSessionID: string,
+    reason: string,
+  ): Promise<boolean> {
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      const participant = team.participants.find((item) => item.id === participantID)
+      if (!participant) throw new Error(`Participant not found: ${participantID}`)
+      if (participant.sessionID !== expectedSessionID) return false
+
+      const updated = {
+        ...team,
+        participants: team.participants.map((item) =>
+          item.id === participantID ? { ...item, sessionID: undefined } : item,
+        ),
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTeam(updated)
+      await this.event(teamID, "participant.session_invalidated", {
+        participantID,
+        sessionID: expectedSessionID,
+        reason,
+      })
+      return true
+    })
   }
 
   async setStatus(teamID: string, status: TeamStatus): Promise<TeamRecord> {

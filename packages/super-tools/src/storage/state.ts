@@ -28,6 +28,8 @@ export interface TeamRecord {
   /** Stale activity triggers a liveness probe, not immediate termination. */
   heartbeatTimeoutMs?: number
   coordinatorSessionID?: string
+  /** Stable prompt ID reused when Coordinator dispatch outcome is ambiguous. */
+  coordinatorMessageID?: string
   coordinatorStartedAt?: number
   coordinatorHeartbeatAt?: number
   coordinatorOutcome?: "completed" | "needs_attention"
@@ -51,6 +53,8 @@ export interface TaskRecord {
   review?: { approved: boolean; feedback: string; reviewedAt: number }
   reviewerID?: string
   reviewerSessionID?: string
+  /** Stable prompt ID reused when Reviewer dispatch outcome is ambiguous. */
+  reviewerMessageID?: string
   /** Marks tasks proposed by the Coordinator for automatic execution. */
   origin?: "coordinator"
   /** Source session makes partially persisted follow-up batches resumable. */

@@ -48,4 +48,5 @@ jobs:
         run: bun run typecheck
 
       - name: Test changed core skill integration
-        run: bun test packages/core/test/config/skill.test.ts
+        working-directory: packages/core
+        run: bun test test/config/skill.test.ts

@@ -199,6 +199,7 @@ describe("ParticipantRuntime", () => {
       id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
     })
     await teams.attachParticipantWorktree(team.id, "developer", "C:/worktrees/active")
+    await teams.createTask(team.id, { title: "Keep team active", description: "Exercise cleanup guard." })
     await teams.startTeam(team.id)
     let listCalls = 0
     const context = {

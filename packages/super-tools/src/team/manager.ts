@@ -343,6 +343,7 @@ export class TeamManager {
   }
 
   async assignTask(teamID: string, taskID: string, participantID: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, async () => {
     assertNonEmpty(participantID, "Participant ID")
     const team = await this.get(teamID)
     if (team.status === "completed" || team.status === "cancelled") {
@@ -371,6 +372,7 @@ export class TeamManager {
       assigneeID: participantID,
     }, taskID)
     return updated
+    })
   }
 
   async getTask(teamID: string, taskID: string): Promise<TaskRecord> {
@@ -842,6 +844,10 @@ export class TeamManager {
   }
 
   async blockTask(teamID: string, taskID: string, reason: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.blockTaskUnlocked(teamID, taskID, reason))
+  }
+
+  private async blockTaskUnlocked(teamID: string, taskID: string, reason: string): Promise<TaskRecord> {
     assertNonEmpty(reason, "Task block reason")
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "pending" && task.status !== "review" && task.status !== "ready" && task.status !== "failed") {
@@ -866,6 +872,10 @@ export class TeamManager {
    * propagated to their dependants in the same pass.
    */
   async diagnoseTeam(teamID: string): Promise<TeamDiagnosticReport> {
+    return this.withTeamLock(teamID, () => this.diagnoseTeamUnlocked(teamID))
+  }
+
+  private async diagnoseTeamUnlocked(teamID: string): Promise<TeamDiagnosticReport> {
     let team = await this.get(teamID)
     let tasks = await this.listTasks(teamID)
     const diagnostics: TeamDiagnosticReport["diagnostics"] = []
@@ -883,7 +893,7 @@ export class TeamManager {
       for (const taskID of candidates) {
         const reason = report.diagnostics.find((item) => item.taskID === taskID)?.message ??
           "Task cannot progress automatically."
-        await this.blockTask(teamID, taskID, reason)
+        await this.blockTaskUnlocked(teamID, taskID, reason)
         blocked.add(taskID)
       }
       tasks = await this.listTasks(teamID)

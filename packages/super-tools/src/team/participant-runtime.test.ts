@@ -101,6 +101,43 @@ describe("ParticipantRuntime", () => {
     expect(prompts).toHaveLength(1)
   })
 
+  it("coalesces concurrent session creation for the same participant", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Concurrent participant session" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+
+    let createCalls = 0
+    let releaseCreate!: () => void
+    let markCreateStarted!: () => void
+    const createGate = new Promise<void>((resolve) => { releaseCreate = resolve })
+    const createStarted = new Promise<void>((resolve) => { markCreateStarted = resolve })
+    const context = {
+      session: {
+        create: async () => {
+          createCalls++
+          markCreateStarted()
+          await createGate
+          return { id: "shared_developer_session" }
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const first = runtime.openSession({ teamID: team.id, participantID: "developer" })
+    await createStarted
+    const second = runtime.openSession({ teamID: team.id, participantID: "developer" })
+    releaseCreate()
+    const [firstSession, secondSession] = await Promise.all([first, second])
+
+    expect(firstSession).toBe("shared_developer_session")
+    expect(secondSession).toBe(firstSession)
+    expect(createCalls).toBe(1)
+    expect((await teams.get(team.id)).participants.find((item) => item.id === "developer")?.sessionID)
+      .toBe("shared_developer_session")
+  })
+
   it("coalesces concurrent Coordinator starts into one session and prompt", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Concurrent Coordinator start" })

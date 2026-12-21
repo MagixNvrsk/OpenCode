@@ -1,7 +1,7 @@
 import type { Plugin } from "@opencode/plugin"
 
 export type TeamStatus = "idle" | "running" | "paused" | "completed" | "failed" | "cancelled"
-export type TaskStatus = "pending" | "ready" | "running" | "review" | "blocked" | "completed" | "failed" | "cancelled"
+export type TaskStatus = "pending" | "ready" | "running" | "review" | "awaiting_approval" | "blocked" | "completed" | "failed" | "cancelled"
 export type ParticipantRole = "developer" | "reviewer" | "coordinator" | "custom"
 
 export interface ParticipantDefinition {
@@ -53,6 +53,10 @@ export interface TaskRecord {
   assigneeID?: string
   dependsOn: string[]
   acceptanceCriteria: string[]
+  /** Require an explicit human decision after the automated Reviewer approves. */
+  requireHumanApproval?: boolean
+  /** Durable human decision, distinct from the automated Reviewer verdict. */
+  humanApproval?: { approved: boolean; actor: string; comment: string; decidedAt: number }
   attempts: number
   /** Stable OpenCode message ID reused when delivery outcome is ambiguous across restarts. */
   dispatchMessageID?: string

@@ -26,7 +26,7 @@ const setup: Plugin.Setup<typeof Definition> = (ctx) => {
     }
 
     try {
-      const listed = await client["team.list"]()
+      const listed = await client["team.list"]({})
       const teams = isRecord(listed) && Array.isArray(listed.teams)
         ? listed.teams.flatMap((value) => {
             if (!isRecord(value)) return []

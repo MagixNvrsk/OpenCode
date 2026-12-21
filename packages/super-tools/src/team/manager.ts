@@ -21,6 +21,7 @@ export interface CreateTaskInput {
   assigneeID?: string
   dependsOn?: string[]
   acceptanceCriteria?: string[]
+  requireHumanApproval?: boolean
   /** Internal provenance for idempotent Coordinator follow-up recovery. */
   origin?: "coordinator"
   coordinatorSessionID?: string
@@ -331,6 +332,7 @@ export class TeamManager {
       assigneeID: input.assigneeID,
       dependsOn: dependencies,
       acceptanceCriteria: input.acceptanceCriteria ?? [],
+      ...(input.requireHumanApproval ? { requireHumanApproval: true } : {}),
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.coordinatorSessionID ? { coordinatorSessionID: input.coordinatorSessionID } : {}),
       ...(input.coordinatorFollowUpIndex !== undefined
@@ -444,6 +446,7 @@ export class TeamManager {
       reviewerHeartbeatAt: undefined,
       finishedAt: undefined,
       review: undefined,
+      humanApproval: undefined,
       reviewerID: undefined,
       reviewerSessionID: undefined,
       updatedAt: now,
@@ -908,7 +911,7 @@ export class TeamManager {
     const uniqueDiagnostics = [...new Map(
       [...diagnostics, ...finalReport.diagnostics].map((item) => [`${item.taskID}:${item.code}`, item]),
     ).values()]
-    const hasActiveWork = tasks.some((task) => task.status === "running" || task.status === "review")
+    const hasActiveWork = tasks.some((task) => task.status === "running" || task.status === "review" || task.status === "awaiting_approval")
     const hasRetryableWork = tasks.some((task) =>
       ["pending", "ready", "failed"].includes(task.status) &&
       task.attempts < team.iterationLimit &&
@@ -934,7 +937,7 @@ export class TeamManager {
       ["pending", "ready", "failed"].includes(task.status) && task.attempts < team.iterationLimit,
     ).map((task) => task.id)
     const healthyTaskIDs = tasks.filter((task) =>
-      ["running", "review", "completed"].includes(task.status),
+      ["running", "review", "awaiting_approval", "completed"].includes(task.status),
     ).map((task) => task.id)
     const report: TeamDiagnosticReport = {
       teamID,
@@ -1105,13 +1108,13 @@ export class TeamManager {
     const feedback = input.feedback?.trim() ?? ""
     const updated: TaskRecord = {
       ...task,
-      status: input.approved ? "completed" : "ready",
+      status: input.approved ? (task.requireHumanApproval ? "awaiting_approval" : "completed") : "ready",
       review: { approved: input.approved, feedback, reviewedAt: now },
       reviewerSessionID: undefined,
       reviewerMessageID: undefined,
       reviewerStartedAt: undefined,
       reviewerHeartbeatAt: undefined,
-      finishedAt: input.approved ? now : undefined,
+      finishedAt: input.approved && !task.requireHumanApproval ? now : undefined,
       updatedAt: now,
     }
     await this.store.saveTask(updated)
@@ -1120,6 +1123,57 @@ export class TeamManager {
       feedback,
     })
     return updated
+  }
+
+  async approveTask(teamID: string, taskID: string, actor: string, comment = ""): Promise<TaskRecord> {
+    return this.resolveHumanApproval(teamID, taskID, true, actor, comment)
+  }
+
+  async rejectTask(teamID: string, taskID: string, actor: string, comment: string): Promise<TaskRecord> {
+    return this.resolveHumanApproval(teamID, taskID, false, actor, comment)
+  }
+
+  private async resolveHumanApproval(
+    teamID: string,
+    taskID: string,
+    approved: boolean,
+    actor: string,
+    comment: string,
+  ): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, async () => {
+      assertNonEmpty(actor, "Approval actor")
+      if (!approved) assertNonEmpty(comment, "Rejection comment")
+      const team = await this.get(teamID)
+      if (team.status !== "running" && team.status !== "paused") {
+        throw new Error(`Cannot resolve human approval while team is ${team.status}`)
+      }
+      const task = await this.getTask(teamID, taskID)
+      if (task.status !== "awaiting_approval" || !task.requireHumanApproval) {
+        throw new Error(`Task is not awaiting human approval: ${taskID}`)
+      }
+      const now = Date.now()
+      const decision = {
+        approved,
+        actor: actor.trim(),
+        comment: comment.trim(),
+        decidedAt: now,
+      }
+      const updated: TaskRecord = {
+        ...task,
+        status: approved ? "completed" : "ready",
+        humanApproval: decision,
+        error: approved ? undefined : comment.trim(),
+        finishedAt: approved ? now : undefined,
+        updatedAt: now,
+      }
+      await this.store.saveTask(updated)
+      await this.event(teamID, approved ? "task.human_approved" : "task.human_rejected", {
+        taskID,
+        actor: decision.actor,
+        comment: decision.comment,
+      }, taskID)
+      return updated
+    })
   }
 
   private async event(teamID: string, type: string, payload: Record<string, unknown>, taskID?: string): Promise<void> {

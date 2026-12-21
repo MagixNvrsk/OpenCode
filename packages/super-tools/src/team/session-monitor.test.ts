@@ -293,4 +293,81 @@ describe("participant session monitor", () => {
     }
   })
 
+  it("resumes Developer work when a recovered Reviewer transcript rejects the implementation", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Rejected Reviewer restart recovery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.attachSession(team.id, "developer", "developer_session")
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Apply recovered review feedback",
+      description: "Revise the implementation after a persisted Reviewer rejection.",
+      assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Initial implementation.")
+    await teams.attachReviewSession(team.id, task.id, "reviewer", "reviewer_session")
+
+    const taskCalls: Array<{ teamID: string; taskID: string; sourceSessionID?: string }> = []
+    const participants = {
+      executeTask: async (input: { teamID: string; taskID: string; sourceSessionID?: string }) => {
+        taskCalls.push(input)
+        return { sessionID: "revision_session" }
+      },
+    } as unknown as ParticipantRuntime
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        context: async () => [{
+          info: { id: "reviewer_session", time: { created: 1 } },
+          type: "assistant",
+          time: { created: 20 },
+          content: [{
+            type: "text",
+            text: '{"decision":"rejected","feedback":"Add regression coverage for the failure path."}',
+          }],
+        }],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const stop = monitorParticipantSessions(context, teams, participants)
+    for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
+    expect(queue).toBeDefined()
+    queue!.push({
+      type: "session.execution.succeeded",
+      created: 30,
+      data: { sessionID: "reviewer_session" },
+    })
+
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (taskCalls.length === 1) break
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      const recovered = await teams.getTask(team.id, task.id)
+      expect(recovered.status).toBe("ready")
+      expect(recovered.review?.approved).toBe(false)
+      expect(recovered.review?.feedback).toBe("Add regression coverage for the failure path.")
+      expect(taskCalls).toEqual([{
+        teamID: team.id,
+        taskID: task.id,
+        sourceSessionID: "developer_session",
+      }])
+      expect((await teams.listEvents(team.id)).map((event) => event.type)).toContain("task.review_rejected")
+    } finally {
+      stop()
+    }
+  })
+
 })

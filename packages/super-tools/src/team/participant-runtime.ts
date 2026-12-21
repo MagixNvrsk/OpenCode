@@ -306,12 +306,7 @@ export class ParticipantRuntime {
       "Do not wrap the JSON in prose.",
     ].join("\n")
 
-    await this.context.session.prompt({
-      sessionID: created.id,
-      text: reviewPrompt,
-      delivery: "steer",
-      resume: true,
-    })
+    await this.dispatchPrompt(input.teamID, created.id, reviewPrompt)
     return { sessionID: created.id, taskID: task.id }
   }
 
@@ -390,12 +385,7 @@ export class ParticipantRuntime {
       "Do not wrap the JSON in prose.",
     ].join("\n")
 
-    await this.context.session.prompt({
-      sessionID: created.id,
-      text: prompt,
-      delivery: "steer",
-      resume: true,
-    })
+    await this.dispatchPrompt(input.teamID, created.id, prompt)
     return { sessionID: created.id }
   }
 
@@ -428,25 +418,29 @@ export class ParticipantRuntime {
       "When finished, report what you changed or concluded, checks actually performed, and any unresolved risks.",
     ].join("\n")
 
-    const { promptPromise } = await this.withDispatchLock(input.teamID, async () => {
-      const currentTeam = await this.teams.get(input.teamID)
-      if (currentTeam.status !== "running") {
-        throw new Error(`Cannot dispatch task prompts while team is ${currentTeam.status}`)
+    await this.dispatchPrompt(input.teamID, sessionID, prompt)
+
+    return { sessionID }
+  }
+
+  private async dispatchPrompt(teamID: string, sessionID: string, text: string): Promise<void> {
+    const { promptPromise } = await this.withDispatchLock(teamID, async () => {
+      const team = await this.teams.get(teamID)
+      if (team.status !== "running") {
+        throw new Error(`Cannot dispatch prompts while team is ${team.status}`)
       }
       return {
-        // Start the prompt while holding the dispatch lock, but do not hold the
-        // lock for the duration of model execution. Cancellation can then interrupt it.
+        // Invoke prompt before releasing the lock, then let cancellation interrupt
+        // the running session without waiting for the model to finish.
         promptPromise: this.context.session.prompt({
           sessionID,
-          text: prompt,
+          text,
           delivery: "steer",
           resume: true,
         }),
       }
     })
     await promptPromise
-
-    return { sessionID }
   }
 
   private async loadInstructions(soulPath: string): Promise<string> {

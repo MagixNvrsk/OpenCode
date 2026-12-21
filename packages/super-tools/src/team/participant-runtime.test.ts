@@ -177,6 +177,21 @@ describe("ParticipantRuntime", () => {
     expect((await teams.get(team.id)).participants.every((item) => !item.worktreeDirectory)).toBe(true)
   })
 
+  it("prevents two participants from sharing one worktree directory", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Unique participant worktrees", worktreeIsolation: true })
+    for (const id of ["developer_a", "developer_b"]) {
+      await teams.addParticipant(team.id, {
+        id, name: id, role: "developer", soulPath: "agents/developer/soul.md",
+      })
+    }
+    await teams.attachParticipantWorktree(team.id, "developer_a", "C:/worktrees/unique")
+
+    await expect(teams.attachParticipantWorktree(team.id, "developer_b", "C:/worktrees/unique"))
+      .rejects.toThrow("Worktree directory is already assigned to another participant")
+    expect((await teams.get(team.id)).participants[1]?.worktreeDirectory).toBeUndefined()
+  })
+
   it("refuses worktree cleanup while a team is running", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Active worktree cleanup", worktreeIsolation: true })

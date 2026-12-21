@@ -293,6 +293,10 @@ export class TeamManager {
   }
 
   async createTask(teamID: string, input: CreateTaskInput): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.createTaskUnlocked(teamID, input))
+  }
+
+  private async createTaskUnlocked(teamID: string, input: CreateTaskInput): Promise<TaskRecord> {
     assertNonEmpty(input.title, "Task title")
     const team = await this.get(teamID)
     if (team.status === "completed" || team.status === "cancelled") {
@@ -657,7 +661,7 @@ export class TeamManager {
     for (const followUp of followUps.slice(priorFollowUps.length)) {
       assertNonEmpty(followUp.title, "Follow-up task title")
       assertNonEmpty(followUp.description, "Follow-up task description")
-      const task = await this.createTask(teamID, {
+      const task = await this.createTaskUnlocked(teamID, {
         title: followUp.title,
         description: followUp.description,
         assigneeID: developer.id,

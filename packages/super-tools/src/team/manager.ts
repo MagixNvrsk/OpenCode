@@ -633,6 +633,8 @@ export class TeamManager {
     const updated = {
       ...team,
       coordinatorSessionID: undefined,
+      pendingCoordinatorSessionID: undefined,
+      coordinatorSessionGeneration: (team.coordinatorSessionGeneration ?? 0) + 1,
       coordinatorMessageID: undefined,
       coordinatorStartedAt: undefined,
       coordinatorHeartbeatAt: undefined,

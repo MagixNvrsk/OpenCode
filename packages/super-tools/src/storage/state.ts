@@ -23,7 +23,13 @@ export interface TeamRecord {
   updatedAt: number
   iteration: number
   iterationLimit: number
+  /** Maximum wall-clock duration for each participant execution. */
+  executionTimeoutMs?: number
+  /** Stale activity triggers a liveness probe, not immediate termination. */
+  heartbeatTimeoutMs?: number
   coordinatorSessionID?: string
+  coordinatorStartedAt?: number
+  coordinatorHeartbeatAt?: number
   coordinatorOutcome?: "completed" | "needs_attention"
   finalReport?: string
 }
@@ -46,6 +52,9 @@ export interface TaskRecord {
   /** Marks tasks proposed by the Coordinator for automatic execution. */
   origin?: "coordinator"
   startedAt?: number
+  heartbeatAt?: number
+  reviewerStartedAt?: number
+  reviewerHeartbeatAt?: number
   finishedAt?: number
   createdAt: number
   updatedAt: number

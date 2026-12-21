@@ -397,13 +397,21 @@ export class ParticipantRuntime {
       }
     }
     if (!sessionID) {
+      const reservation = await this.teams.reserveReviewSession(
+        input.teamID,
+        task.id,
+        reviewer.id,
+        task.pendingReviewerSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
+        messageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
+      )
       const created = await this.context.session.create({
+        id: reservation.sessionID as NonNullable<Parameters<Plugin.Context["session"]["create"]>[0]["id"]>,
         title: `[${team.name}] Review: ${task.title}`,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),
       })
       sessionID = created.id
-      messageID = `msg_${randomUUID().replaceAll("-", "")}`
+      messageID = reservation.messageID
       await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, sessionID, messageID)
     } else if (!messageID) {
       // Upgrade legacy persisted sessions before dispatching a prompt.
@@ -504,13 +512,19 @@ export class ParticipantRuntime {
     }
 
     if (!sessionID) {
+      const reservation = await this.teams.reserveCoordinatorSession(
+        input.teamID,
+        team.pendingCoordinatorSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
+        messageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
+      )
       const created = await this.context.session.create({
+        id: reservation.sessionID as NonNullable<Parameters<Plugin.Context["session"]["create"]>[0]["id"]>,
         title: `[${team.name}] Final coordination`,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),
       })
       sessionID = created.id
-      messageID = `msg_${randomUUID().replaceAll("-", "")}`
+      messageID = reservation.messageID
       await this.teams.attachCoordinatorSession(input.teamID, sessionID, messageID)
     } else if (!messageID) {
       // Upgrade legacy persisted sessions before dispatching a prompt.

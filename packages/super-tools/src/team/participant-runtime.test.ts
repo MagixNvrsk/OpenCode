@@ -4,10 +4,13 @@ import { StateStore } from "../storage/state.js"
 import { TeamManager } from "./manager.js"
 import { ParticipantRuntime } from "./participant-runtime.js"
 
-function createSharedStorage() {
+function createSharedStorage(beforeGet?: (key: string) => Promise<void>) {
   const values = new Map<string, unknown>()
   const storage = {
-    get: async (key: string) => values.get(key),
+    get: async (key: string) => {
+      await beforeGet?.(key)
+      return values.get(key)
+    },
     set: async (key: string, value: unknown) => {
       values.set(key, value)
     },
@@ -959,7 +962,17 @@ describe("ParticipantRuntime", () => {
 
 
   it("uses the same deterministic reservation across independent managers sharing storage", async () => {
-    const storage = createSharedStorage()
+    let armed = false
+    let arrivals = 0
+    let releaseReads!: () => void
+    const readsReleased = new Promise<void>((resolve) => { releaseReads = resolve })
+    const storage = createSharedStorage(async (key) => {
+      if (!armed || !key.startsWith("super-tools:v1:team:") || arrivals >= 2) return
+      arrivals++
+      if (arrivals === 2) releaseReads()
+      await readsReleased
+      if (arrivals === 2) armed = false
+    })
     const teamsA = createManager(storage)
     const team = await teamsA.create({ name: "Cross-manager reservation" })
     await teamsA.addParticipant(team.id, {
@@ -988,6 +1001,7 @@ describe("ParticipantRuntime", () => {
     } as unknown as Plugin.Context
     const runtimeA = new ParticipantRuntime(context, teamsA)
     const runtimeB = new ParticipantRuntime(context, teamsB)
+    armed = true
 
     const [sessionA, sessionB] = await Promise.all([
       runtimeA.openSession({ teamID: team.id, participantID: "developer" }),

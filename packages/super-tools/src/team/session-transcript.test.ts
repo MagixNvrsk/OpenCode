@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { extractSessionAssistantText } from "./session-transcript.js"
+import { extractLatestSessionAssistantText, extractSessionAssistantText } from "./session-transcript.js"
 
 describe("extractSessionAssistantText", () => {
   it("collects assistant text while excluding reasoning and tool output", () => {
@@ -44,5 +44,25 @@ describe("extractSessionAssistantText", () => {
       { type: "assistant", time: { created: 100 }, content: [{ type: "reasoning", text: "hidden" }] },
       { type: "user", time: { created: 90 }, text: "Prompt" },
     ])).toBe("")
+  })
+})
+
+
+describe("extractLatestSessionAssistantText", () => {
+  it("selects the final text-bearing assistant turn instead of concatenating prior turns", () => {
+    const result = extractLatestSessionAssistantText([
+      { type: "assistant", time: { created: 100 }, content: [{ type: "text", text: "I will inspect the implementation." }] },
+      { type: "assistant", time: { created: 200 }, content: [{ type: "tool", text: "tool output" }] },
+      { type: "assistant", time: { created: 300 }, content: [{ type: "text", text: '{"decision":"approved","feedback":""}' }] },
+    ])
+    expect(result).toBe('{"decision":"approved","feedback":""}')
+  })
+
+  it("uses message order as a fallback when timestamps are unavailable", () => {
+    const result = extractLatestSessionAssistantText([
+      { type: "assistant", content: [{ type: "text", text: "Earlier answer" }] },
+      { type: "assistant", content: [{ type: "text", text: "Final answer" }] },
+    ])
+    expect(result).toBe("Final answer")
   })
 })

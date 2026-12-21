@@ -282,7 +282,7 @@ describe("full team lifecycle", () => {
 
   it("serializes the safe-point check in pause with concurrent task starts", async () => {
     const values = new Map<string, unknown>()
-    let blockFirstTaskScan = true
+    let blockFirstTaskScan = false
     let signalScanStarted!: () => void
     let releaseScan!: () => void
     const scanStarted = new Promise<void>((resolve) => { signalScanStarted = resolve })
@@ -302,6 +302,7 @@ describe("full team lifecycle", () => {
       title: "Must not start after pause", description: "Race the safe-point check.", assigneeID: "developer",
     })
     await teams.startTeam(team.id)
+    blockFirstTaskScan = true
 
     const pausing = teams.pauseTeam(team.id)
     await scanStarted

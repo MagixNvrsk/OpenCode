@@ -41,6 +41,8 @@ The package coordinates independent AI participants through separate OpenCode se
 - Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
 - Dependency-aware initial task scheduler: `team.start` launches all currently unblocked assigned tasks, runs independent tasks concurrently across participants, and starts newly unblocked tasks after successful review. Each participant still has at most one running task; Coordinator follow-ups remain sequential.
 - RPC control surface for teams, participants, and tasks, including `team.start`, `task.execute`, safe-point pause, and resume.
+- Desktop GUI approval command, registered as a built-in GUI plugin, with team/task selection and explicit approve/reject flows.
+- TUI approval command, available in the command palette and on `Ctrl+Shift+A`, with the same RPC contract and required rejection reason.
 - Per-team hard execution deadlines and persisted Developer / Reviewer / Coordinator heartbeat timestamps; stale heartbeats trigger liveness probes while hard deadlines interrupt and recover stalled stages.
 - Startup requeues retryable Developer work after session reconciliation, preserving active sessions and respecting per-participant concurrency and iteration limits.
 
@@ -89,7 +91,9 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 ## Package layout
 
 - `src/index.ts` — plugin entry point and service registration.
-- `src/rpc.ts` — RPC surface.
+- `src/rpc.ts` — RPC surface and shared typed client contract (`@opencode/super-tools/rpc`).
+- `src/tui.ts` — TUI human-approval adapter (`@opencode/super-tools/tui`).
+- `packages/gui-plugins/src/super-tools/` — Desktop GUI approval adapter.
 - `src/storage/state.ts` — durable typed state adapter.
 - `src/team/manager.ts` — team, participant, task, review, and coordinator lifecycle.
 - `src/team/participant-runtime.ts` — isolated OpenCode participant, reviewer, and coordinator sessions.
@@ -103,7 +107,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 ## Known limitations
 
-- No Desktop panel or TUI screen yet; the new human approval controls are currently exposed through RPC only.
+- The Desktop GUI and TUI adapters currently focus on human approvals. A full team/task dashboard, team creation and participant configuration screens remain future work.
 - Team mutations that can race with scheduling or lifecycle changes (task creation, assignment, start, blocking, diagnostics, pause, and cancellation) are serialized by a per-team lock inside one `TeamManager` instance. This prevents in-process read/modify/write races; it is not a cross-process transaction. OpenCode `context.storage` exposes no atomic compare-and-swap primitive, so independent plugin runtimes sharing the same storage can still race on arbitrary team/task updates. Deterministic session reservations prevent ID divergence only; they do not provide general mutual exclusion or transactional consistency.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection uses the current durable `session.text.started` / `session.text.ended` lifecycle. `session.message.content.updated` is retained only as a legacy replay fallback; current OpenCode marks it replay-only. Text blocks are ordered by message creation and ordinal. Tool output and reasoning are intentionally excluded from task results.

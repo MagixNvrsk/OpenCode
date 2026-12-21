@@ -36,7 +36,7 @@ export default Plugin.define({
 
     const openApprovals = async () => {
       try {
-        const listed = await rpc["team.list"]()
+        const listed = await rpc["team.list"]({})
         const teams = record(listed) && Array.isArray(listed.teams)
           ? listed.teams.map(teamChoice).filter((item): item is Choice => item !== undefined)
           : []

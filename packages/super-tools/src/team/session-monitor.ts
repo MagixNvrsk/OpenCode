@@ -281,7 +281,7 @@ export function monitorParticipantSessions(
                 continue
               }
               staleReported.delete(sessionID)
-              if (active) {
+              if (active || probeFailed) {
                 try {
                   await context.session.interrupt({ sessionID })
                 } catch (error) {

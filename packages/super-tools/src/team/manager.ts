@@ -448,6 +448,33 @@ export class TeamManager {
     return undefined
   }
 
+  /** Reserve the Coordinator session and prompt identity before calling session.create. */
+  async reserveCoordinatorSession(
+    teamID: string,
+    sessionID: string,
+    messageID: string,
+  ): Promise<{ sessionID: string; messageID: string }> {
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      if (team.status !== "running") throw new Error(`Cannot reserve coordinator while team is ${team.status}`)
+      if (team.coordinatorSessionID) {
+        return { sessionID: team.coordinatorSessionID, messageID: team.coordinatorMessageID ?? messageID }
+      }
+      if (team.pendingCoordinatorSessionID) {
+        return { sessionID: team.pendingCoordinatorSessionID, messageID: team.coordinatorMessageID ?? messageID }
+      }
+      const updated = {
+        ...team,
+        pendingCoordinatorSessionID: sessionID,
+        coordinatorMessageID: messageID,
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTeam(updated)
+      await this.event(teamID, "team.coordinator_session_reserved", { sessionID })
+      return { sessionID, messageID }
+    })
+  }
+
   async attachCoordinatorSession(teamID: string, sessionID: string, messageID = `msg_${randomUUID().replaceAll("-", "")}`): Promise<TeamRecord> {
     return this.withTeamLock(teamID, () => this.attachCoordinatorSessionUnlocked(teamID, sessionID, messageID))
   }
@@ -462,6 +489,7 @@ export class TeamManager {
     const updated = {
       ...team,
       coordinatorSessionID: sessionID,
+      pendingCoordinatorSessionID: undefined,
       coordinatorMessageID: messageID,
       coordinatorStartedAt: team.coordinatorStartedAt ?? now,
       coordinatorHeartbeatAt: team.coordinatorHeartbeatAt ?? now,
@@ -633,6 +661,40 @@ export class TeamManager {
       .sort((left, right) => left.createdAt - right.createdAt)[0]
   }
 
+  /** Reserve the Reviewer session and prompt identity before calling session.create. */
+  async reserveReviewSession(
+    teamID: string,
+    taskID: string,
+    reviewerID: string,
+    sessionID: string,
+    messageID: string,
+  ): Promise<{ sessionID: string; messageID: string }> {
+    return this.withTeamLock(teamID, async () => {
+      const task = await this.getTask(teamID, taskID)
+      if (task.status !== "review") throw new Error(`Cannot reserve a reviewer session for a task in ${task.status} state`)
+      const team = await this.get(teamID)
+      if (team.status !== "running") throw new Error(`Cannot reserve a reviewer session while team is ${team.status}`)
+      if (!team.participants.some((item) => item.id === reviewerID && item.role === "reviewer")) {
+        throw new Error("Only a reviewer participant can own a review session")
+      }
+      if (task.reviewerSessionID) {
+        return { sessionID: task.reviewerSessionID, messageID: task.reviewerMessageID ?? messageID }
+      }
+      if (task.pendingReviewerSessionID) {
+        return { sessionID: task.pendingReviewerSessionID, messageID: task.reviewerMessageID ?? messageID }
+      }
+      await this.store.saveTask({
+        ...task,
+        reviewerID,
+        pendingReviewerSessionID: sessionID,
+        reviewerMessageID: messageID,
+        updatedAt: Date.now(),
+      })
+      await this.event(teamID, "task.reviewer_session_reserved", { taskID, reviewerID, sessionID }, taskID)
+      return { sessionID, messageID }
+    })
+  }
+
   async attachReviewSession(
     teamID: string,
     taskID: string,
@@ -665,6 +727,7 @@ export class TeamManager {
       ...task,
       reviewerID,
       reviewerSessionID: sessionID,
+      pendingReviewerSessionID: undefined,
       reviewerMessageID: messageID,
       reviewerStartedAt: task.reviewerStartedAt ?? now,
       reviewerHeartbeatAt: task.reviewerHeartbeatAt ?? now,

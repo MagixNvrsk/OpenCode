@@ -182,6 +182,9 @@ describe("full team lifecycle", () => {
       id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
     })
     await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
       id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
     })
     await teams.setStatus(team.id, "running")
@@ -192,6 +195,7 @@ describe("full team lifecycle", () => {
     await teams.submitTaskResult(team.id, original.id, "Initial work complete.")
     await teams.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
     await teams.attachCoordinatorSession(team.id, "coordinator_session")
+    await teams.recordCoordinatorOutcome(team.id, "needs_attention", "Three follow-ups remain.", "coordinator_session")
 
     const decision = [
       { title: "First follow-up", description: "Persist the first task.", acceptanceCriteria: ["First passes."] },

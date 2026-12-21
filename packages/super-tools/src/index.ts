@@ -180,9 +180,20 @@ const SuperTools = Plugin.define({
     for (const team of await teams.list()) {
       if (team.status !== "running") continue
       const tasks = await teams.listTasks(team.id)
-      if (tasks.length === 0 || tasks.some((task) => task.status !== "completed")) continue
-      const hasCoordinatorFollowUps = tasks.some((task) => task.origin === "coordinator")
       const previousSessionID = team.coordinatorSessionID
+      const hasCoordinatorFollowUps = tasks.some((task) => task.origin === "coordinator")
+      const interruptedFollowUpBatch = team.coordinatorOutcome === "needs_attention" &&
+        !!previousSessionID &&
+        tasks.some((task) => task.origin === "coordinator" && task.coordinatorSessionID === previousSessionID) &&
+        tasks.every((task) =>
+          task.origin === "coordinator"
+            ? task.coordinatorSessionID === previousSessionID
+            : task.status === "completed",
+        )
+      if (
+        tasks.length === 0 ||
+        (tasks.some((task) => task.status !== "completed") && !interruptedFollowUpBatch)
+      ) continue
 
       if (previousSessionID) {
         let active = false

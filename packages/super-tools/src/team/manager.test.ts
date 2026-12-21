@@ -502,7 +502,7 @@ describe("TeamManager", () => {
     expect(results.some((result) => result.status === "fulfilled")).toBe(true)
     const persisted = await manager.getTask(team.id, task.id)
     expect(persisted.status).toBe("running")
-    expect(["developer_a", "developer_b"]).toContain(persisted.assigneeID)
+    expect(["developer_a", "developer_b"].includes(persisted.assigneeID ?? "")).toBe(true)
   })
 
   it("starts a team only after tasks exist and allows an idempotent start", async () => {

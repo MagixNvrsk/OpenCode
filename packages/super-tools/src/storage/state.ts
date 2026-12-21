@@ -28,6 +28,8 @@ export interface TeamRecord {
   /** Stale activity triggers a liveness probe, not immediate termination. */
   heartbeatTimeoutMs?: number
   coordinatorSessionID?: string
+  /** Stable position within the originating Coordinator decision. */
+  coordinatorFollowUpIndex?: number
   coordinatorStartedAt?: number
   coordinatorHeartbeatAt?: number
   coordinatorOutcome?: "completed" | "needs_attention"

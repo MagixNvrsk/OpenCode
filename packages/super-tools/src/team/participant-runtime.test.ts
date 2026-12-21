@@ -176,6 +176,39 @@ describe("ParticipantRuntime", () => {
       .toContain("participant.session_invalidated")
   })
 
+  it("does not discard a participant session after a transient lookup failure", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Transient participant lookup" })
+    await teams.addParticipant(team.id, {
+      id: "developer",
+      name: "Developer",
+      role: "developer",
+      soulPath: "agents/developer/soul.md",
+      sessionID: "temporarily_unavailable_session",
+    })
+
+    let createCalls = 0
+    const context = {
+      session: {
+        get: async () => { throw new Error("Temporary storage unavailable") },
+        create: async () => {
+          createCalls++
+          return { id: "unexpected_replacement_session" }
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await expect(runtime.openSession({ teamID: team.id, participantID: "developer" }))
+      .rejects.toThrow("Temporary storage unavailable")
+
+    expect(createCalls).toBe(0)
+    expect((await teams.get(team.id)).participants.find((item) => item.id === "developer")?.sessionID)
+      .toBe("temporarily_unavailable_session")
+    expect((await teams.listEvents(team.id)).map((event) => event.type))
+      .not.toContain("participant.session_invalidated")
+  })
+
   it("coalesces concurrent Developer task starts into one session and prompt", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Concurrent Developer task start" })

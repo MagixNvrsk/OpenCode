@@ -71,14 +71,14 @@ describe("team.inspect RPC integration", () => {
       id: "coordinator", name: "Coordinator", role: "coordinator",
       soulPath: "agents/coordinator/soul.md",
     })
-    await harness.teams.startTeam(team.id)
     const active = await harness.teams.createTask(team.id, {
       title: "Active implementation", description: "Inspect Developer execution.", assigneeID: "developer",
     })
-    await harness.teams.startTask(team.id, active.id)
     const review = await harness.teams.createTask(team.id, {
       title: "Review implementation", description: "Inspect Reviewer session.",
     })
+    await harness.teams.startTeam(team.id)
+    await harness.teams.startTask(team.id, active.id)
     await harness.teams.startTask(team.id, review.id)
     await harness.teams.submitTaskResult(team.id, review.id, "Implementation evidence")
     await harness.teams.attachReviewSession(team.id, review.id, "reviewer", "reviewer_session")

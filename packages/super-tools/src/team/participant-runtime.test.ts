@@ -122,7 +122,7 @@ describe("ParticipantRuntime", () => {
     const context = {
       location: { project: { id: "project_123", canonical: "C:/projects/opencode" } },
       worktree: {
-        remove: async (input: { directory: string; force: boolean }) => { removals.push(input) },
+        remove: async (input: { projectID: string; directory: string; force: boolean }) => { removals.push(input) },
       },
     } as unknown as Plugin.Context
     const runtime = new ParticipantRuntime(context, teams)

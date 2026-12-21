@@ -197,6 +197,9 @@ describe("ParticipantRuntime", () => {
   it("does not dispatch a participant prompt after cancellation", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "No late prompt" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
     await teams.setStatus(team.id, "running")
     let promptCalls = 0
     const context = {

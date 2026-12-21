@@ -46,7 +46,7 @@ export function extractLatestSessionAssistantText(messages: readonly unknown[]):
         typeof (part as { text?: unknown }).text === "string",
       )
       .map((part) => part.text)
-      .join("\\n\\n")
+      .join("\n\n")
       .trim()
     if (!text) return []
     const created = item.time?.created

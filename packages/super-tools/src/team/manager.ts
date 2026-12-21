@@ -117,6 +117,34 @@ export class TeamManager {
     return updated
   }
 
+  /**
+   * Pause only at a safe checkpoint. Active executions are not force-interrupted;
+   * callers must wait until Developer, Reviewer, and Coordinator work has settled.
+   */
+  async pauseTeam(teamID: string): Promise<TeamRecord> {
+    const team = await this.get(teamID)
+    if (team.status !== "running") {
+      throw new Error(`Cannot pause a team in ${team.status} state`)
+    }
+    const tasks = await this.store.listTasks(teamID)
+    const activeTask = tasks.find((task) => task.status === "running" || task.status === "review")
+    if (activeTask) {
+      throw new Error(`Cannot pause while task is ${activeTask.status}: ${activeTask.id}`)
+    }
+    if (team.coordinatorSessionID) {
+      throw new Error("Cannot pause while Coordinator execution is active")
+    }
+    return this.setStatus(teamID, "paused")
+  }
+
+  async resumeTeam(teamID: string): Promise<TeamRecord> {
+    const team = await this.get(teamID)
+    if (team.status !== "paused") {
+      throw new Error(`Cannot resume a team in ${team.status} state`)
+    }
+    return this.setStatus(teamID, "running")
+  }
+
   async createTask(teamID: string, input: CreateTaskInput): Promise<TaskRecord> {
     assertNonEmpty(input.title, "Task title")
     const team = await this.get(teamID)

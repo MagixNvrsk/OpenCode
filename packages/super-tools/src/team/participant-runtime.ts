@@ -62,6 +62,11 @@ export class ParticipantRuntime {
     private readonly teams: TeamManager,
   ) {}
 
+  /** Apply the Reviewer boundary to both new and previously persisted sessions. */
+  async enforceReviewerPermissions(sessionID: string): Promise<void> {
+    await this.context.session.update({ sessionID, permissions: REVIEWER_SESSION_PERMISSIONS })
+  }
+
   /** Serialize prompt dispatch against cancellation without holding the lock while a model runs. */
   private async withDispatchLock<T>(teamID: string, operation: () => Promise<T>): Promise<T> {
     const previous = this.dispatchLocks.get(teamID) ?? Promise.resolve()
@@ -442,7 +447,7 @@ export class ParticipantRuntime {
     }
 
     // Reapply the policy on every run, including sessions persisted by older plugin versions.
-    await this.context.session.update({ sessionID, permissions: REVIEWER_SESSION_PERMISSIONS })
+    await this.enforceReviewerPermissions(sessionID)
 
     const instructions = await this.loadInstructions(reviewer.soulPath)
     const reviewPrompt = [

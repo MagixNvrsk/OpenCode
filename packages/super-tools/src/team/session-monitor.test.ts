@@ -486,7 +486,7 @@ describe("participant session monitor", () => {
       "One follow-up remains.",
     )
     await teams.attachSession(team.id, "developer", "followup_developer_session")
-    await teams.startTask(team.id, followUp.id)
+    const startedFollowUp = await teams.startTask(team.id, followUp.id)
 
     const reviewCalls: string[] = []
     const participants = {
@@ -508,7 +508,7 @@ describe("participant session monitor", () => {
         context: async () => [{
           info: { id: "followup_developer_session", time: { created: 1 } },
           type: "assistant",
-          time: { created: 20 },
+          time: { created: startedFollowUp.startedAt + 1 },
           content: [{ type: "text", text: "Regression coverage implemented and passing." }],
         }],
       },

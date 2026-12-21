@@ -663,6 +663,57 @@ describe("TeamManager", () => {
     expect(completed.finalReport).toBe("All acceptance criteria are satisfied.")
   })
 
+  it("finishes a persisted completed Coordinator outcome after a crash before the status transition", async () => {
+    const values = new Map<string, unknown>()
+    let failCompletedTransition = true
+    const storage = {
+      get: async (key: string) => values.get(key),
+      set: async (key: string, value: unknown) => {
+        const team = value as { status?: string; coordinatorOutcome?: string }
+        if (key.startsWith("super-tools:v1:team:") &&
+          team.status === "completed" &&
+          team.coordinatorOutcome === "completed" &&
+          failCompletedTransition) {
+          failCompletedTransition = false
+          throw new Error("Simulated crash before terminal status persistence")
+        }
+        values.set(key, value)
+      },
+      remove: async (key: string) => { values.delete(key) },
+      scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
+        entries: [...values.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .slice(0, limit ?? 500)
+          .map(([key, value]) => ({ key, value })),
+      }),
+    } as unknown as Plugin.Context["storage"]
+    const manager = new TeamManager(new StateStore(storage))
+    const team = await manager.create({ name: "Coordinator terminal transition recovery" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coordinator_recovery_session")
+
+    await expect(manager.recordCoordinatorOutcome(
+      team.id,
+      "completed",
+      "All work is complete.",
+      "coordinator_recovery_session",
+    )).rejects.toThrow("Simulated crash")
+
+    expect(await manager.get(team.id)).toMatchObject({
+      status: "running",
+      coordinatorOutcome: "completed",
+      finalReport: "All work is complete.",
+    })
+
+    const recovered = await manager.recordCoordinatorOutcome(
+      team.id,
+      "completed",
+      "All work is complete.",
+      "coordinator_recovery_session",
+    )
+    expect(recovered.status).toBe("completed")
+  })
+
   it("keeps a team running when the coordinator escalates unresolved work", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Coordinator escalation" })

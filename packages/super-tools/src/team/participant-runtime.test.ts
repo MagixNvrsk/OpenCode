@@ -635,7 +635,7 @@ describe("ParticipantRuntime", () => {
     expect(promptCalls).toBe(2)
     expect(second.reviewerSessionID).toBe("reviewer_session_2")
     expect(second.reviewerMessageID).not.toBe(firstID)
-    expect(promptIDs[1]).toBe(second.reviewerMessageID)
+    expect(promptIDs[1]).toBe(second.reviewerMessageID ?? "")
   })
 
   it("reuses the same Coordinator session and message ID after an ambiguous prompt failure", async () => {
@@ -724,7 +724,7 @@ describe("ParticipantRuntime", () => {
     expect(promptCalls).toBe(2)
     expect(second.coordinatorSessionID).toBe("coordinator_session_2")
     expect(second.coordinatorMessageID).not.toBe(firstID)
-    expect(promptIDs[1]).toBe(second.coordinatorMessageID)
+    expect(promptIDs[1]).toBe(second.coordinatorMessageID ?? "")
   })
 
 })

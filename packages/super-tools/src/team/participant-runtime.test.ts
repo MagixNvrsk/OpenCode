@@ -138,6 +138,53 @@ describe("ParticipantRuntime", () => {
       .toBe("shared_developer_session")
   })
 
+  it("coalesces concurrent Developer task starts into one session and prompt", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Concurrent Developer task start" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Single execution", description: "Must only be dispatched once.", assigneeID: "developer",
+    })
+
+    let createCalls = 0
+    let promptCalls = 0
+    let releaseCreate!: () => void
+    let markCreateStarted!: () => void
+    const createGate = new Promise<void>((resolve) => { releaseCreate = resolve })
+    const createStarted = new Promise<void>((resolve) => { markCreateStarted = resolve })
+    const context = {
+      session: {
+        create: async () => {
+          createCalls++
+          markCreateStarted()
+          await createGate
+          return { id: "developer_session" }
+        },
+        prompt: async () => { promptCalls++ },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const first = runtime.executeTask({
+      teamID: team.id, taskID: task.id, instructions: "Follow the role.",
+    })
+    await createStarted
+    const second = runtime.executeTask({
+      teamID: team.id, taskID: task.id, instructions: "Follow the role.",
+    })
+    releaseCreate()
+    const [firstResult, secondResult] = await Promise.all([first, second])
+
+    expect(firstResult).toEqual({ sessionID: "developer_session", taskID: task.id })
+    expect(secondResult).toEqual(firstResult)
+    expect(createCalls).toBe(1)
+    expect(promptCalls).toBe(1)
+    expect((await teams.getTask(team.id, task.id)).status).toBe("running")
+  })
+
   it("coalesces concurrent Reviewer starts into one session and prompt", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Concurrent Reviewer start" })

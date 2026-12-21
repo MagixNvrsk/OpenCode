@@ -192,15 +192,17 @@ describe("team.inspect RPC integration", () => {
     await harness.teams.startTask(team.id, timeoutTask.id)
 
     const checkedAt = Date.now()
+    const currentStaleTask = await harness.store.getTask(team.id, staleTask.id)
+    const currentTimeoutTask = await harness.store.getTask(team.id, timeoutTask.id)
+    expect(currentStaleTask).toBeDefined()
+    expect(currentTimeoutTask).toBeDefined()
     await harness.store.saveTask({
-      ...staleTask, status: "running",
-      startedAt: checkedAt - 1_500, heartbeatAt: checkedAt - 1_200,
-      updatedAt: checkedAt,
+      ...currentStaleTask!, startedAt: checkedAt - 1_500,
+      heartbeatAt: checkedAt - 1_200, updatedAt: checkedAt,
     })
     await harness.store.saveTask({
-      ...timeoutTask, status: "running",
-      startedAt: checkedAt - 4_000, heartbeatAt: checkedAt - 100,
-      updatedAt: checkedAt,
+      ...currentTimeoutTask!, startedAt: checkedAt - 4_000,
+      heartbeatAt: checkedAt - 100, updatedAt: checkedAt,
     })
 
     const result = await harness.inspect(team.id) as {

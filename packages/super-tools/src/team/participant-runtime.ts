@@ -242,7 +242,15 @@ export class ParticipantRuntime {
       }
     }
 
+    // Reserve the ID durably before create(). OpenCode's create API is idempotent
+    // for a supplied ID, so a retry after an ambiguous response recovers this session.
+    const sessionID = await this.teams.reserveParticipantSession(
+      input.teamID,
+      input.participantID,
+      participant.pendingSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
+    )
     const created = await this.context.session.create({
+      id: sessionID as NonNullable<Parameters<Plugin.Context["session"]["create"]>[0]["id"]>,
       title: `[${team.name}] ${participant.name}`,
       ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
       ...(model ? { model } : {}),

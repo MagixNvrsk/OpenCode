@@ -28,8 +28,6 @@ export interface TeamRecord {
   /** Stale activity triggers a liveness probe, not immediate termination. */
   heartbeatTimeoutMs?: number
   coordinatorSessionID?: string
-  /** Stable position within the originating Coordinator decision. */
-  coordinatorFollowUpIndex?: number
   coordinatorStartedAt?: number
   coordinatorHeartbeatAt?: number
   coordinatorOutcome?: "completed" | "needs_attention"
@@ -55,6 +53,8 @@ export interface TaskRecord {
   origin?: "coordinator"
   /** Source session makes partially persisted follow-up batches resumable. */
   coordinatorSessionID?: string
+  /** Stable position within the originating Coordinator decision. */
+  coordinatorFollowUpIndex?: number
   startedAt?: number
   heartbeatAt?: number
   reviewerStartedAt?: number

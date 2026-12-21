@@ -5,6 +5,22 @@ import type { Plugin } from "@opencode/plugin"
 import type { ParticipantDefinition } from "../storage/state.js"
 import { TeamManager } from "../team/manager.js"
 
+function isMissingSessionError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false
+  const value = error as {
+    status?: unknown
+    statusCode?: unknown
+    code?: unknown
+    name?: unknown
+    message?: unknown
+  }
+  if (value.status === 404 || value.statusCode === 404) return true
+  if (value.code === "NOT_FOUND" || value.code === "SESSION_NOT_FOUND") return true
+  if (typeof value.name === "string" && /not.?found/i.test(value.name)) return true
+  return typeof value.message === "string" &&
+    /session.{0,40}(not found|does not exist|was deleted)|(?:not found|does not exist).{0,40}session/i.test(value.message)
+}
+
 /**
  * Creates and drives one OpenCode session per team participant.
  *
@@ -188,6 +204,7 @@ export class ParticipantRuntime {
         const existing = await this.context.session.get({ sessionID: participant.sessionID })
         return existing.id
       } catch (error) {
+        if (!isMissingSessionError(error)) throw error
         const staleSessionID = participant.sessionID
         const invalidated = await this.teams.invalidateParticipantSession(
           input.teamID,

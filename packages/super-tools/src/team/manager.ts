@@ -190,7 +190,12 @@ export class TeamManager {
       const updated = {
         ...team,
         participants: team.participants.map((item) =>
-          item.id === participantID ? { ...item, sessionID: undefined } : item,
+          item.id === participantID ? {
+            ...item,
+            sessionID: undefined,
+            pendingSessionID: undefined,
+            sessionGeneration: (item.sessionGeneration ?? 0) + 1,
+          } : item,
         ),
         updatedAt: Date.now(),
       }
@@ -514,6 +519,8 @@ export class TeamManager {
     const updated = {
       ...team,
       coordinatorSessionID: undefined,
+      pendingCoordinatorSessionID: undefined,
+      coordinatorSessionGeneration: (team.coordinatorSessionGeneration ?? 0) + 1,
       coordinatorMessageID: undefined,
       coordinatorStartedAt: undefined,
       coordinatorHeartbeatAt: undefined,
@@ -745,6 +752,8 @@ export class TeamManager {
       const updated = {
         ...task,
         reviewerSessionID: undefined,
+        pendingReviewerSessionID: undefined,
+        reviewerSessionGeneration: (task.reviewerSessionGeneration ?? 0) + 1,
         reviewerMessageID: undefined,
         reviewerStartedAt: undefined,
         reviewerHeartbeatAt: undefined,

@@ -19,6 +19,8 @@ const teamCreateInput = {
   properties: {
     name: { type: "string", minLength: 1 },
     iterationLimit: { type: "integer", minimum: 1, maximum: 50 },
+    executionTimeoutMs: { type: "integer", minimum: 1000, maximum: 86400000 },
+    heartbeatTimeoutMs: { type: "integer", minimum: 1000, maximum: 86400000 },
   },
   required: ["name"],
   additionalProperties: false,
@@ -172,7 +174,12 @@ const definition = Rpc.define({
   events: {},
 })
 
-type TeamCreateArgs = { name: string; iterationLimit?: number }
+type TeamCreateArgs = {
+  name: string
+  iterationLimit?: number
+  executionTimeoutMs?: number
+  heartbeatTimeoutMs?: number
+}
 type TeamIDArgs = { teamID: string }
 type ParticipantAddArgs = {
   teamID: string

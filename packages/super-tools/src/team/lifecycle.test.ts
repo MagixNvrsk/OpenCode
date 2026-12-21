@@ -1,0 +1,109 @@
+import { describe, expect, it } from "bun:test"
+import type { Plugin } from "@opencode/plugin"
+import { StateStore } from "../storage/state.js"
+import { TeamManager } from "./manager.js"
+
+function createManager() {
+  const values = new Map<string, unknown>()
+  const storage = {
+    get: async (key: string) => values.get(key),
+    set: async (key: string, value: unknown) => { values.set(key, value) },
+    remove: async (key: string) => { values.delete(key) },
+    scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
+      entries: [...values.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .slice(0, limit ?? 500)
+        .map(([key, value]) => ({ key, value })),
+    }),
+  } as unknown as Plugin.Context["storage"]
+  return new TeamManager(new StateStore(storage))
+}
+
+describe("full team lifecycle", () => {
+  it("runs Developer → Reviewer → Coordinator and persists the complete audit trail", async () => {
+    const teams = createManager()
+    const team = await teams.create({
+      name: "Complete lifecycle",
+      iterationLimit: 3,
+      executionTimeoutMs: 60_000,
+      heartbeatTimeoutMs: 10_000,
+    })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    const task = await teams.createTask(team.id, {
+      title: "Implement lifecycle",
+      description: "Complete each stage with persisted ownership.",
+      assigneeID: "developer",
+      acceptanceCriteria: ["All stages complete."],
+    })
+
+    await teams.startTeam(team.id)
+    await teams.startTask(team.id, task.id)
+    expect(await teams.recordTaskHeartbeat(team.id, task.id, "developer", "missing_session")).toBe(false)
+    await teams.submitTaskResult(team.id, task.id, "Implementation and checks are complete.")
+    await teams.attachReviewSession(team.id, task.id, "reviewer", "review_session")
+    expect(await teams.recordTaskHeartbeat(team.id, task.id, "reviewer", "review_session")).toBe(true)
+    const approved = await teams.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer",
+      approved: true,
+      feedback: "Acceptance criteria met.",
+      expectedSessionID: "review_session",
+    })
+    expect(approved.status).toBe("completed")
+
+    await teams.attachCoordinatorSession(team.id, "coordinator_session")
+    expect(await teams.recordCoordinatorHeartbeat(team.id, "coordinator_session")).toBe(true)
+    const completed = await teams.recordCoordinatorOutcome(
+      team.id,
+      "completed",
+      "All work is complete and supported by evidence.",
+      "coordinator_session",
+    )
+    expect(completed.status).toBe("completed")
+    expect(completed.coordinatorHeartbeatAt).toBeDefined()
+    const eventTypes = (await teams.listEvents(team.id)).map((event) => event.type)
+    expect(eventTypes).toContain("task.started")
+    expect(eventTypes).toContain("task.result_submitted")
+    expect(eventTypes).toContain("task.review_approved")
+    expect(eventTypes).toContain("team.coordinator_completed")
+    expect(eventTypes.indexOf("task.started")).toBeLessThan(eventTypes.indexOf("task.result_submitted"))
+    expect(eventTypes.indexOf("task.result_submitted")).toBeLessThan(eventTypes.indexOf("task.review_approved"))
+  })
+
+  it("supports rejection, bounded retry, and cancellation without accepting late results", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Retry and cancel", iterationLimit: 2 })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const task = await teams.createTask(team.id, {
+      title: "Retryable task", description: "One rejected attempt, one retry.", assigneeID: "developer",
+    })
+    await teams.startTeam(team.id)
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "First attempt.")
+    await teams.attachReviewSession(team.id, task.id, "reviewer", "review_one")
+    const rejected = await teams.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer", approved: false, feedback: "Add a missing assertion.",
+      expectedSessionID: "review_one",
+    })
+    expect(rejected.status).toBe("ready")
+    await teams.startTask(team.id, task.id)
+    expect((await teams.getTask(team.id, task.id)).attempts).toBe(2)
+    await teams.setStatus(team.id, "cancelled")
+    await teams.failTask(team.id, task.id, "Cancelled")
+    await expect(teams.submitTaskResult(team.id, task.id, "Late result"))
+      .rejects.toThrow("Cannot submit task results while team is cancelled")
+    expect((await teams.getTask(team.id, task.id)).status).toBe("failed")
+  })
+})

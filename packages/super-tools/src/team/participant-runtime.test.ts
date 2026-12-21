@@ -48,12 +48,12 @@ describe("ParticipantRuntime", () => {
       title: "Dependent", description: "Wait for first.", assigneeID: "developer_a", dependsOn: [first.id],
     })
     await teams.startTeam(team.id)
-    const prompts: string[] = []
+    const prompts: Array<{ sessionID: string; id?: string }> = []
     let nextSession = 0
     const context = {
       session: {
         create: async () => ({ id: `session_${++nextSession}` }),
-        prompt: async ({ sessionID }: { sessionID: string }) => { prompts.push(sessionID) },
+        prompt: async (input: { sessionID: string; id?: string }) => { prompts.push(input) },
       },
     } as unknown as Plugin.Context
     const runtime = new ParticipantRuntime(context, teams)
@@ -61,6 +61,9 @@ describe("ParticipantRuntime", () => {
     const started = await runtime.startReadyTasks({ teamID: team.id })
     expect(new Set(started)).toEqual(new Set([first.id, second.id]))
     expect(prompts).toHaveLength(2)
+    expect(prompts.every((prompt) => prompt.id?.startsWith("msg_"))).toBe(true)
+    expect((await teams.getTask(team.id, first.id)).dispatchMessageID).toBe(prompts[0].id)
+    expect((await teams.getTask(team.id, second.id)).dispatchMessageID).toBe(prompts[1].id)
     expect((await teams.getTask(team.id, dependent.id)).status).toBe("pending")
     expect((await teams.listTasks(team.id)).filter((task) => task.status === "running")).toHaveLength(2)
   })

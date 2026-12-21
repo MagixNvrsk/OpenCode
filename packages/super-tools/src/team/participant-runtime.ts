@@ -100,17 +100,24 @@ export class ParticipantRuntime {
       task.status === "running" || task.status === "review" || task.status === "awaiting_approval",
     )
     if (active) throw new Error(`Cannot clean worktrees while task is ${active.status}: ${active.id}`)
+    const projectID = this.context.location.project.id
+    // Reconcile against Git's inventory before removal. If a previous attempt
+    // removed a worktree but lost its response before clearing durable state,
+    // the next cleanup can safely finish by clearing the stale reference.
+    const inventory = await this.context.worktree.list({ projectID })
+    const available = new Set(inventory.map((item) => resolve(item.directory)))
+    const attempted = new Set<string>()
     const removed: string[] = []
     for (const participant of team.participants) {
       const directory = participant.worktreeDirectory
       if (!directory) continue
-      await this.context.worktree.remove({
-        projectID: this.context.location.project.id,
-        directory,
-        force,
-      })
+      const key = resolve(directory)
+      if (available.has(key) && !attempted.has(key)) {
+        await this.context.worktree.remove({ projectID, directory, force })
+        attempted.add(key)
+        removed.push(directory)
+      }
       await this.teams.clearParticipantWorktree(teamID, participant.id, directory)
-      removed.push(directory)
     }
     return removed
   }

@@ -202,6 +202,8 @@ export function monitorParticipantSessions(
                     sessionID,
                     error: error instanceof Error ? error.message : String(error),
                   }, task.id)
+                  // Never launch a replacement while the previous execution may still be alive.
+                  continue
                 }
               }
               modes.delete(sessionID)
@@ -290,6 +292,8 @@ export function monitorParticipantSessions(
                     sessionID,
                     error: error instanceof Error ? error.message : String(error),
                   })
+                  // Keep ownership until interruption succeeds; do not overlap Coordinators.
+                  continue
                 }
               }
               modes.delete(sessionID)

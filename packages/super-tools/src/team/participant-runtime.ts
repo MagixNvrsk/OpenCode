@@ -1,10 +1,20 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Plugin } from "@opencode/plugin"
 import type { ParticipantDefinition } from "../storage/state.js"
 import { TeamManager } from "../team/manager.js"
+
+
+/** Stable OpenCode-compatible IDs for one durable reservation generation. */
+function reservationID(prefix: "ses" | "msg", kind: string, teamID: string, ownerID: string, generation: number): string {
+  const digest = createHash("sha256")
+    .update(JSON.stringify([kind, teamID, ownerID, generation]))
+    .digest("hex")
+    .slice(0, 32)
+  return `${prefix_${digest}`
+}
 
 function isMissingSessionError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false
@@ -247,7 +257,7 @@ export class ParticipantRuntime {
     const sessionID = await this.teams.reserveParticipantSession(
       input.teamID,
       input.participantID,
-      participant.pendingSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
+      participant.pendingSessionID ?? reservationID("ses", "participant", input.teamID, input.participantID, participant.sessionGeneration ?? 0),
     )
     const created = await this.context.session.create({
       id: sessionID,
@@ -401,8 +411,8 @@ export class ParticipantRuntime {
         input.teamID,
         task.id,
         reviewer.id,
-        task.pendingReviewerSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
-        messageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
+        task.pendingReviewerSessionID ?? reservationID("ses", "reviewer", input.teamID, task.id, task.reviewerSessionGeneration ?? 0),
+        messageID ?? reservationID("msg", "reviewer-prompt", input.teamID, task.id, task.reviewerSessionGeneration ?? 0),
       )
       const created = await this.context.session.create({
         id: reservation.sessionID,
@@ -514,8 +524,8 @@ export class ParticipantRuntime {
     if (!sessionID) {
       const reservation = await this.teams.reserveCoordinatorSession(
         input.teamID,
-        team.pendingCoordinatorSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
-        messageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
+        team.pendingCoordinatorSessionID ?? reservationID("ses", "coordinator", input.teamID, input.teamID, team.coordinatorSessionGeneration ?? 0),
+        messageID ?? reservationID("msg", "coordinator-prompt", input.teamID, input.teamID, team.coordinatorSessionGeneration ?? 0),
       )
       const created = await this.context.session.create({
         id: reservation.sessionID,

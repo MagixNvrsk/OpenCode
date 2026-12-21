@@ -18,6 +18,7 @@ export class ParticipantRuntime {
   private readonly dispatchLocks = new Map<string, Promise<void>>()
   private readonly coordinatorStarts = new Map<string, Promise<{ sessionID: string }>>()
   private readonly reviewStarts = new Map<string, Promise<{ sessionID: string; taskID: string }>>()
+  private readonly taskStarts = new Map<string, Promise<{ sessionID: string; taskID: string }>>()
   private readonly sessionStarts = new Map<string, Promise<string>>()
 
   constructor(
@@ -212,6 +213,25 @@ export class ParticipantRuntime {
   }
 
   async executeTask(input: {
+    teamID: string
+    taskID: string
+    sourceSessionID?: string
+    instructions?: string
+  }): Promise<{ sessionID: string; taskID: string }> {
+    const key = `${input.teamID}:${input.taskID}`
+    const existing = this.taskStarts.get(key)
+    if (existing) return existing
+
+    const starting = this.executeTaskOnce(input)
+    this.taskStarts.set(key, starting)
+    try {
+      return await starting
+    } finally {
+      if (this.taskStarts.get(key) === starting) this.taskStarts.delete(key)
+    }
+  }
+
+  private async executeTaskOnce(input: {
     teamID: string
     taskID: string
     sourceSessionID?: string

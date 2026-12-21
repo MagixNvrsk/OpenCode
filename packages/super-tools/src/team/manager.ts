@@ -2,10 +2,16 @@ import type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamSta
 import { diagnoseTeam as buildTeamDiagnostics, type TeamDiagnosticReport } from "./diagnostics.js"
 import { StateStore } from "../storage/state.js"
 
+export const DEFAULT_EXECUTION_TIMEOUT_MS = 30 * 60 * 1000
+export const DEFAULT_HEARTBEAT_TIMEOUT_MS = 5 * 60 * 1000
+const MAX_EXECUTION_TIMEOUT_MS = 24 * 60 * 60 * 1000
+
 export interface CreateTeamInput {
   name: string
   participants?: ParticipantDefinition[]
   iterationLimit?: number
+  executionTimeoutMs?: number
+  heartbeatTimeoutMs?: number
 }
 
 export interface CreateTaskInput {
@@ -39,6 +45,17 @@ export class TeamManager {
       throw new Error("Iteration limit must be an integer between 1 and 50")
     }
 
+    const executionTimeoutMs = input.executionTimeoutMs ?? DEFAULT_EXECUTION_TIMEOUT_MS
+    const heartbeatTimeoutMs = input.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS
+    for (const [field, value] of [["Execution timeout", executionTimeoutMs], ["Heartbeat timeout", heartbeatTimeoutMs]] as const) {
+      if (!Number.isInteger(value) || value < 1_000 || value > MAX_EXECUTION_TIMEOUT_MS) {
+        throw new Error(`${field} must be an integer between 1000 and ${MAX_EXECUTION_TIMEOUT_MS} milliseconds`)
+      }
+    }
+    if (heartbeatTimeoutMs > executionTimeoutMs) {
+      throw new Error("Heartbeat timeout cannot exceed execution timeout")
+    }
+
     const now = Date.now()
     const team: TeamRecord = {
       id: `team_${crypto.randomUUID()}`,
@@ -49,6 +66,8 @@ export class TeamManager {
       updatedAt: now,
       iteration: 0,
       iterationLimit,
+      executionTimeoutMs,
+      heartbeatTimeoutMs,
     }
 
     await this.store.saveTeam(team)
@@ -288,6 +307,9 @@ export class TeamManager {
       error: undefined,
       attempts: task.attempts + 1,
       startedAt: now,
+      heartbeatAt: now,
+      reviewerStartedAt: undefined,
+      reviewerHeartbeatAt: undefined,
       finishedAt: undefined,
       review: undefined,
       reviewerID: undefined,
@@ -313,7 +335,14 @@ export class TeamManager {
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot start coordinator while team is ${team.status}`)
     if (team.coordinatorSessionID) throw new Error("A coordinator session is already assigned to this team")
-    const updated = { ...team, coordinatorSessionID: sessionID, updatedAt: Date.now() }
+    const now = Date.now()
+    const updated = {
+      ...team,
+      coordinatorSessionID: sessionID,
+      coordinatorStartedAt: now,
+      coordinatorHeartbeatAt: now,
+      updatedAt: now,
+    }
     await this.store.saveTeam(updated)
     await this.event(teamID, "team.coordinator_session_attached", { sessionID })
     return updated
@@ -322,7 +351,13 @@ export class TeamManager {
   async releaseCoordinatorSession(teamID: string, sessionID: string, reason: string): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.coordinatorSessionID !== sessionID) return team
-    const updated = { ...team, coordinatorSessionID: undefined, updatedAt: Date.now() }
+    const updated = {
+      ...team,
+      coordinatorSessionID: undefined,
+      coordinatorStartedAt: undefined,
+      coordinatorHeartbeatAt: undefined,
+      updatedAt: Date.now(),
+    }
     await this.store.saveTeam(updated)
     await this.event(teamID, "team.coordinator_session_released", { sessionID, reason })
     return updated
@@ -435,10 +470,47 @@ export class TeamManager {
     const team = await this.get(teamID)
     const reviewer = team.participants.find((item) => item.id === reviewerID && item.role === "reviewer")
     if (!reviewer) throw new Error("Only a reviewer participant can own a review session")
-    const updated = { ...task, reviewerID, reviewerSessionID: sessionID, updatedAt: Date.now() }
+    const now = Date.now()
+    const updated = {
+      ...task,
+      reviewerID,
+      reviewerSessionID: sessionID,
+      reviewerStartedAt: now,
+      reviewerHeartbeatAt: now,
+      updatedAt: now,
+    }
     await this.store.saveTask(updated)
     await this.event(teamID, "task.reviewer_session_attached", { taskID, reviewerID, sessionID }, taskID)
     return updated
+  }
+
+  /** Persist meaningful activity without producing an audit entry for every text block. */
+  async recordTaskHeartbeat(
+    teamID: string,
+    taskID: string,
+    stage: "developer" | "reviewer",
+    sessionID: string,
+  ): Promise<boolean> {
+    const task = await this.getTask(teamID, taskID)
+    const now = Date.now()
+    if (stage === "developer") {
+      const team = await this.get(teamID)
+      const participant = team.participants.find((item) => item.id === task.assigneeID)
+      if (team.status !== "running" || task.status !== "running" || participant?.sessionID !== sessionID) return false
+      await this.store.saveTask({ ...task, heartbeatAt: now, updatedAt: now })
+      return true
+    }
+    if (task.status !== "review" || task.reviewerSessionID !== sessionID) return false
+    await this.store.saveTask({ ...task, reviewerHeartbeatAt: now, updatedAt: now })
+    return true
+  }
+
+  async recordCoordinatorHeartbeat(teamID: string, sessionID: string): Promise<boolean> {
+    const team = await this.get(teamID)
+    if (team.status !== "running" || team.coordinatorSessionID !== sessionID) return false
+    const now = Date.now()
+    await this.store.saveTeam({ ...team, coordinatorHeartbeatAt: now, updatedAt: now })
+    return true
   }
 
   async recordEvent(teamID: string, type: string, payload: Record<string, unknown>, taskID?: string): Promise<void> {

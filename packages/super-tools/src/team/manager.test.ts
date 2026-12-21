@@ -843,4 +843,85 @@ describe("TeamManager", () => {
     expect((await manager.getTask(team.id, task.id)).status).toBe("pending")
   })
 
+
+  it("resumes a partially persisted Coordinator follow-up batch without duplicates", async () => {
+    const values = new Map<string, unknown>()
+    let failAfterTaskWrites: number | undefined
+    const storage = {
+      get: async (key: string) => values.get(key),
+      set: async (key: string, value: unknown) => {
+        if (key.startsWith("super-tools:v1:task:") && failAfterTaskWrites !== undefined) {
+          if (failAfterTaskWrites === 0) {
+            failAfterTaskWrites = undefined
+            throw new Error("Simulated storage failure during follow-up batch")
+          }
+          failAfterTaskWrites--
+        }
+        values.set(key, value)
+      },
+      remove: async (key: string) => { values.delete(key) },
+      scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
+        entries: [...values.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .slice(0, limit ?? 500)
+          .map(([key, value]) => ({ key, value })),
+      }),
+    } as unknown as Plugin.Context["storage"]
+    const manager = new TeamManager(new StateStore(storage))
+    const team = await manager.create({ name: "Interrupted Coordinator batch" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const original = await manager.createTask(team.id, {
+      title: "Initial task", description: "Complete before coordination.",
+    })
+    await manager.startTask(team.id, original.id)
+    await manager.submitTaskResult(team.id, original.id, "Initial work complete.")
+    await manager.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
+    await manager.attachCoordinatorSession(team.id, "coordinator_batch_session")
+
+    const followUps = [
+      {
+        title: "First follow-up",
+        description: "Collect the first missing piece of evidence.",
+        acceptanceCriteria: ["First evidence is recorded."],
+      },
+      {
+        title: "Second follow-up",
+        description: "Collect the second missing piece of evidence.",
+        acceptanceCriteria: ["Second evidence is recorded."],
+      },
+    ]
+    failAfterTaskWrites = 1
+
+    await expect(manager.acceptCoordinatorFollowUps(
+      team.id, "coordinator_batch_session", followUps, "Two evidence gaps remain.",
+    )).rejects.toThrow("Simulated storage failure")
+
+    const partial = await manager.listTasks(team.id)
+    const persistedPrefix = partial.filter((task) => task.origin === "coordinator")
+    expect(persistedPrefix).toHaveLength(1)
+    expect(persistedPrefix[0]).toMatchObject({
+      title: "First follow-up",
+      coordinatorSessionID: "coordinator_batch_session",
+      coordinatorFollowUpIndex: 0,
+    })
+    expect((await manager.get(team.id)).coordinatorSessionID).toBe("coordinator_batch_session")
+
+    const recovered = await manager.acceptCoordinatorFollowUps(
+      team.id, "coordinator_batch_session", followUps, "Two evidence gaps remain.",
+    )
+    expect(recovered).toHaveLength(2)
+    expect(recovered.map((task) => task.title)).toEqual(["First follow-up", "Second follow-up"])
+    expect(recovered.map((task) => task.coordinatorFollowUpIndex)).toEqual([0, 1])
+    expect(new Set(recovered.map((task) => task.id)).size).toBe(2)
+    expect((await manager.listTasks(team.id)).filter((task) => task.origin === "coordinator"))
+      .toHaveLength(2)
+    expect((await manager.get(team.id)).coordinatorSessionID).toBeUndefined()
+  })
+
 })

@@ -38,7 +38,6 @@ describe("ParticipantRuntime", () => {
     await teams.addParticipant(team.id, {
       id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
     })
-    await teams.startTeam(team.id)
     const first = await teams.createTask(team.id, {
       title: "First", description: "Independent task.", assigneeID: "developer_a",
     })
@@ -48,6 +47,7 @@ describe("ParticipantRuntime", () => {
     const dependent = await teams.createTask(team.id, {
       title: "Dependent", description: "Wait for first.", assigneeID: "developer_a", dependsOn: [first.id],
     })
+    await teams.startTeam(team.id)
     const prompts: string[] = []
     let nextSession = 0
     const context = {
@@ -71,13 +71,16 @@ describe("ParticipantRuntime", () => {
     await teams.addParticipant(team.id, {
       id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
     })
-    await teams.startTeam(team.id)
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
     const first = await teams.createTask(team.id, {
       title: "Prerequisite", description: "Complete this first.", assigneeID: "developer",
     })
     const second = await teams.createTask(team.id, {
       title: "Dependent", description: "Run after prerequisite.", assigneeID: "developer", dependsOn: [first.id],
     })
+    await teams.startTeam(team.id)
     await teams.startTask(team.id, first.id)
     await teams.submitTaskResult(team.id, first.id, "Prerequisite result")
     await teams.reviewTask(team.id, first.id, { reviewerID: "reviewer", approved: true })

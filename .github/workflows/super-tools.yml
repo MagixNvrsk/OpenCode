@@ -1,0 +1,51 @@
+name: super-tools
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "packages/super-tools/**"
+      - "packages/plugin/**"
+      - "packages/schema/**"
+      - "packages/protocol/**"
+      - "packages/client/**"
+      - "packages/ai/**"
+      - "packages/util/**"
+      - "packages/core/test/config/skill.test.ts"
+      - "bun.lock"
+      - "package.json"
+      - ".github/actions/setup-bun/action.yml"
+      - ".github/workflows/super-tools.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Super Tools (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Setup Bun and workspace dependencies
+        uses: ./.github/actions/setup-bun
+
+      - name: Test Super Tools
+        working-directory: packages/super-tools
+        run: bun run test
+
+      - name: Typecheck Super Tools
+        working-directory: packages/super-tools
+        run: bun run typecheck
+
+      - name: Test changed core skill integration
+        run: bun test packages/core/test/config/skill.test.ts

@@ -31,13 +31,15 @@ The package coordinates independent AI participants through separate OpenCode se
 - Still-active Developer executions are preserved and seeded into the event monitor; missing or terminal Developer sessions become retryable failed tasks.
 - Active Reviewer and Coordinator sessions are preserved and seeded into the event monitor, even when their execution-start event predates plugin subscription.
 - Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
-- RPC control surface for teams, participants, and tasks, including `task.execute`, safe-point pause, and resume.
+- Dependency-aware initial task scheduler: `team.start` launches all currently unblocked assigned tasks, runs independent tasks concurrently across participants, and starts newly unblocked tasks after successful review. Each participant still has at most one running task; Coordinator follow-ups remain sequential.
+- RPC control surface for teams, participants, and tasks, including `team.start`, `task.execute`, safe-point pause, and resume.
 
 ## RPC methods
 
 | Method | Purpose |
 | --- | --- |
 | `team.create` | Create a team with an iteration limit |
+| `team.start` | Start a team and automatically launch all currently unblocked initial tasks |
 | `team.list` | List teams |
 | `team.get` | Retrieve a team, tasks, coordinator outcome, and final report |
 | `team.cancel` | Interrupt active Developer, Reviewer, and Coordinator sessions and cancel the team |
@@ -103,6 +105,6 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 ## Next milestones
 
 1. Add end-to-end orchestration tests for restart recovery, transcript replay, and event ordering.
-2. Add dependency-aware scheduling for initial task plans and richer human approval controls.
+2. Add richer human approval controls and explicit handling for dependency deadlocks or tasks without an eligible assignee.
 3. Add timeout handling and stronger end-to-end cancellation race tests.
 4. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

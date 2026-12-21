@@ -305,6 +305,12 @@ export function monitorParticipantSessions(
               feedback: decision.feedback,
             })
             if (decision.approved) {
+              if (reviewed.origin !== "coordinator") {
+                await participants.startReadyTasks({
+                  teamID: mode.teamID,
+                  sourceSessionID: sessionID,
+                })
+              }
               const scheduled = await startNextCoordinatorTask(
                 teams,
                 participants,

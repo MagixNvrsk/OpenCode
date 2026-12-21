@@ -143,6 +143,7 @@ const definition = Rpc.define({
     "team.create": { input: teamCreateInput, output: jsonObject },
     "team.list": { input: emptyInput, output: jsonObject },
     "team.get": { input: teamIdInput, output: jsonObject },
+    "team.start": { input: teamIdInput, output: jsonObject },
     "team.cancel": { input: teamIdInput, output: jsonObject },
     "team.pause": { input: teamIdInput, output: jsonObject },
     "team.resume": { input: teamIdInput, output: jsonObject },
@@ -194,6 +195,12 @@ export async function registerSuperToolsRpc(
       return teams.create(input)
     },
     "team.list": async () => ({ teams: await teams.list() }),
+    "team.start": async (raw) => {
+      const input = raw as TeamIDArgs
+      const team = await teams.startTeam(input.teamID)
+      const startedTasks = await participants.startReadyTasks({ teamID: input.teamID })
+      return { team, startedTasks }
+    },
     "team.cancel": async (raw) => {
       const input = raw as TeamIDArgs
       return participants.cancelTeam(input.teamID)
@@ -240,7 +247,12 @@ export async function registerSuperToolsRpc(
     },
     "task.review": async (raw) => {
       const input = raw as TaskReviewArgs
-      return teams.reviewTask(input.teamID, input.taskID, input)
+      const reviewed = await teams.reviewTask(input.teamID, input.taskID, input)
+      if (reviewed.review?.approved && reviewed.origin !== "coordinator") {
+        const startedTasks = await participants.startReadyTasks({ teamID: input.teamID })
+        return { task: reviewed, startedTasks }
+      }
+      return { task: reviewed, startedTasks: [] }
     },
     "participant.open": async (raw) => {
       const input = raw as ParticipantOpenArgs

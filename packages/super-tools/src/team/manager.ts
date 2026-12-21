@@ -145,6 +145,17 @@ export class TeamManager {
     return this.setStatus(teamID, "running")
   }
 
+  async startTeam(teamID: string): Promise<TeamRecord> {
+    const team = await this.get(teamID)
+    if (team.status === "running") return team
+    if (team.status !== "idle" && team.status !== "failed") {
+      throw new Error(`Cannot start a team in ${team.status} state`)
+    }
+    const tasks = await this.store.listTasks(teamID)
+    if (tasks.length === 0) throw new Error("Cannot start a team without tasks")
+    return this.setStatus(teamID, "running")
+  }
+
   async createTask(teamID: string, input: CreateTaskInput): Promise<TaskRecord> {
     assertNonEmpty(input.title, "Task title")
     const team = await this.get(teamID)

@@ -305,6 +305,17 @@ describe("TeamManager", () => {
     expect((await manager.getTask(team.id, task.id)).error).toBe("Provider error")
   })
 
+  it("starts a team only after tasks exist and allows an idempotent start", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Team start" })
+    await expect(manager.startTeam(team.id)).rejects.toThrow("without tasks")
+    const task = await manager.createTask(team.id, { title: "First task", description: "Start work." })
+    const started = await manager.startTeam(team.id)
+    expect(started.status).toBe("running")
+    expect((await manager.startTeam(team.id)).status).toBe("running")
+    expect((await manager.getTask(team.id, task.id)).status).toBe("pending")
+  })
+
   it("does not start a task before its dependencies are completed", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Dependencies" })

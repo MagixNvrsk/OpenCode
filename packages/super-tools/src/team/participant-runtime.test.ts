@@ -26,6 +26,78 @@ function createManager() {
 }
 
 describe("ParticipantRuntime", () => {
+  it("schedules independent ready tasks in parallel and waits for dependencies", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Dependency scheduler" })
+    await teams.addParticipant(team.id, {
+      id: "developer_a", name: "Developer A", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "developer_b", name: "Developer B", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.startTeam(team.id)
+    const first = await teams.createTask(team.id, {
+      title: "First", description: "Independent task.", assigneeID: "developer_a",
+    })
+    const second = await teams.createTask(team.id, {
+      title: "Second", description: "Independent task.", assigneeID: "developer_b",
+    })
+    const dependent = await teams.createTask(team.id, {
+      title: "Dependent", description: "Wait for first.", assigneeID: "developer_a", dependsOn: [first.id],
+    })
+    const prompts: string[] = []
+    let nextSession = 0
+    const context = {
+      session: {
+        create: async () => ({ id: `session_${++nextSession}` }),
+        prompt: async ({ sessionID }: { sessionID: string }) => { prompts.push(sessionID) },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const started = await runtime.startReadyTasks({ teamID: team.id })
+    expect(new Set(started)).toEqual(new Set([first.id, second.id]))
+    expect(prompts).toHaveLength(2)
+    expect((await teams.getTask(team.id, dependent.id)).status).toBe("pending")
+    expect((await teams.listTasks(team.id)).filter((task) => task.status === "running")).toHaveLength(2)
+  })
+
+  it("schedules a dependent task after its prerequisite is approved", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Dependency release" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.startTeam(team.id)
+    const first = await teams.createTask(team.id, {
+      title: "Prerequisite", description: "Complete this first.", assigneeID: "developer",
+    })
+    const second = await teams.createTask(team.id, {
+      title: "Dependent", description: "Run after prerequisite.", assigneeID: "developer", dependsOn: [first.id],
+    })
+    await teams.startTask(team.id, first.id)
+    await teams.submitTaskResult(team.id, first.id, "Prerequisite result")
+    await teams.reviewTask(team.id, first.id, { reviewerID: "reviewer", approved: true })
+
+    let nextSession = 0
+    const prompts: string[] = []
+    const context = {
+      session: {
+        create: async () => ({ id: `session_${++nextSession}` }),
+        prompt: async ({ sessionID }: { sessionID: string }) => { prompts.push(sessionID) },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+    const started = await runtime.startReadyTasks({ teamID: team.id })
+
+    expect(started).toEqual([second.id])
+    expect((await teams.getTask(team.id, second.id)).status).toBe("running")
+    expect(prompts).toHaveLength(1)
+  })
+
   it("revokes team work before interrupting Developer, Reviewer, and Coordinator sessions", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Cancellation propagation" })

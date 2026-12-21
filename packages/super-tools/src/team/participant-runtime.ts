@@ -13,10 +13,70 @@ import { TeamManager } from "../team/manager.js"
  * exists, OpenCode applies its normal session default.
  */
 export class ParticipantRuntime {
+  private readonly scheduling = new Map<string, Promise<string[]>>()
+
   constructor(
     private readonly context: Plugin.Context,
     private readonly teams: TeamManager,
   ) {}
+
+  /**
+   * Starts every currently unblocked initial task, with at most one active task
+   * per participant. Calls for the same team are serialized and re-scan after
+   * the previous pass so a newly approved dependency cannot be missed.
+   */
+  async startReadyTasks(input: {
+    teamID: string
+    sourceSessionID?: string
+  }): Promise<string[]> {
+    const previous = this.scheduling.get(input.teamID) ?? Promise.resolve([])
+    const next = previous.catch(() => []).then(() => this.scheduleReadyTasks(input))
+    this.scheduling.set(input.teamID, next)
+    try {
+      return await next
+    } finally {
+      if (this.scheduling.get(input.teamID) === next) this.scheduling.delete(input.teamID)
+    }
+  }
+
+  private async scheduleReadyTasks(input: {
+    teamID: string
+    sourceSessionID?: string
+  }): Promise<string[]> {
+    const team = await this.teams.get(input.teamID)
+    if (team.status !== "running") return []
+    const tasks = await this.teams.listTasks(input.teamID)
+    const completed = new Set(tasks.filter((task) => task.status === "completed").map((task) => task.id))
+    const busyParticipants = new Set(
+      tasks.filter((task) => task.status === "running" && task.assigneeID).map((task) => task.assigneeID!),
+    )
+    const candidates = tasks
+      .filter((task) =>
+        task.origin !== "coordinator" &&
+        (task.status === "pending" || task.status === "ready" || task.status === "failed") &&
+        task.attempts < team.iterationLimit &&
+        !!task.assigneeID &&
+        task.dependsOn.every((dependencyID) => completed.has(dependencyID)),
+      )
+      .sort((left, right) => left.createdAt - right.createdAt)
+
+    const started: string[] = []
+    for (const task of candidates) {
+      if (!task.assigneeID || busyParticipants.has(task.assigneeID)) continue
+      busyParticipants.add(task.assigneeID)
+      try {
+        await this.executeTask({
+          teamID: input.teamID,
+          taskID: task.id,
+          ...(input.sourceSessionID ? { sourceSessionID: input.sourceSessionID } : {}),
+        })
+        started.push(task.id)
+      } catch {
+        // executeTask records the failed attempt; other participants may proceed.
+      }
+    }
+    return started
+  }
 
   async cancelTeam(teamID: string): Promise<{ interruptedSessions: number; failedTasks: number }> {
     const team = await this.teams.get(teamID)

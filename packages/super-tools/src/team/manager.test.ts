@@ -47,6 +47,79 @@ describe("TeamManager", () => {
     expect((await manager.setStatus(team.id, "running")).status).toBe("running")
   })
 
+  it("pauses a running team at a safe checkpoint and resumes it", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Pause and resume" })
+    await manager.setStatus(team.id, "running")
+
+    const paused = await manager.pauseTeam(team.id)
+    expect(paused.status).toBe("paused")
+    expect((await manager.listEvents(team.id)).some((event) =>
+      event.type === "team.status_changed" && event.payload.to === "paused",
+    )).toBe(true)
+
+    const resumed = await manager.resumeTeam(team.id)
+    expect(resumed.status).toBe("running")
+    expect((await manager.listEvents(team.id)).some((event) =>
+      event.type === "team.status_changed" && event.payload.to === "running",
+    )).toBe(true)
+  })
+
+  it("rejects pausing while a Developer task is running", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Pause during development" })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, { title: "Active", description: "" })
+    await manager.startTask(team.id, task.id)
+
+    await expect(manager.pauseTeam(team.id)).rejects.toThrow(
+      `Cannot pause while task is running: ${task.id}`,
+    )
+    expect((await manager.get(team.id)).status).toBe("running")
+  })
+
+  it("rejects pausing while a task is awaiting Reviewer approval", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Pause during review" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Review pending", description: "", assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Implementation complete")
+
+    await expect(manager.pauseTeam(team.id)).rejects.toThrow(
+      `Cannot pause while task is review: ${task.id}`,
+    )
+    expect((await manager.get(team.id)).status).toBe("running")
+  })
+
+  it("rejects pausing while the Coordinator session is active", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Pause during coordination" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coordinator_session")
+
+    await expect(manager.pauseTeam(team.id)).rejects.toThrow(
+      "Cannot pause while Coordinator execution is active",
+    )
+    expect((await manager.get(team.id)).status).toBe("running")
+  })
+
+  it("rejects pause and resume from invalid team states", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Invalid pause transitions" })
+
+    await expect(manager.pauseTeam(team.id)).rejects.toThrow("Cannot pause a team in idle state")
+    await expect(manager.resumeTeam(team.id)).rejects.toThrow("Cannot resume a team in idle state")
+    await manager.setStatus(team.id, "running")
+    await manager.pauseTeam(team.id)
+    await expect(manager.pauseTeam(team.id)).rejects.toThrow("Cannot pause a team in paused state")
+  })
+
   it("stores participant session assignments and tasks", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Assignments" })

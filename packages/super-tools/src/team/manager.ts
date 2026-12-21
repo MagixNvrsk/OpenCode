@@ -811,26 +811,30 @@ export class TeamManager {
     stage: "developer" | "reviewer",
     sessionID: string,
   ): Promise<boolean> {
-    const task = await this.getTask(teamID, taskID)
-    const now = Date.now()
-    if (stage === "developer") {
-      const team = await this.get(teamID)
-      const participant = team.participants.find((item) => item.id === task.assigneeID)
-      if (team.status !== "running" || task.status !== "running" || participant?.sessionID !== sessionID) return false
-      await this.store.saveTask({ ...task, heartbeatAt: now, updatedAt: now })
+    return this.withTeamLock(teamID, async () => {
+      const task = await this.getTask(teamID, taskID)
+      const now = Date.now()
+      if (stage === "developer") {
+        const team = await this.get(teamID)
+        const participant = team.participants.find((item) => item.id === task.assigneeID)
+        if (team.status !== "running" || task.status !== "running" || participant?.sessionID !== sessionID) return false
+        await this.store.saveTask({ ...task, heartbeatAt: now, updatedAt: now })
+        return true
+      }
+      if (task.status !== "review" || task.reviewerSessionID !== sessionID) return false
+      await this.store.saveTask({ ...task, reviewerHeartbeatAt: now, updatedAt: now })
       return true
-    }
-    if (task.status !== "review" || task.reviewerSessionID !== sessionID) return false
-    await this.store.saveTask({ ...task, reviewerHeartbeatAt: now, updatedAt: now })
-    return true
+    })
   }
 
   async recordCoordinatorHeartbeat(teamID: string, sessionID: string): Promise<boolean> {
-    const team = await this.get(teamID)
-    if (team.status !== "running" || team.coordinatorSessionID !== sessionID) return false
-    const now = Date.now()
-    await this.store.saveTeam({ ...team, coordinatorHeartbeatAt: now, updatedAt: now })
-    return true
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      if (team.status !== "running" || team.coordinatorSessionID !== sessionID) return false
+      const now = Date.now()
+      await this.store.saveTeam({ ...team, coordinatorHeartbeatAt: now, updatedAt: now })
+      return true
+    })
   }
 
   async recordEvent(teamID: string, type: string, payload: Record<string, unknown>, taskID?: string): Promise<void> {

@@ -19,7 +19,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Dependency checks, validated task dependencies, and per-participant single-running-task guard.
 - Tasks can be left unassigned during planning, then assigned or reassigned to a Developer/custom participant with `task.assign`; assignment immediately wakes the scheduler for a running team.
 - Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
-- Reviewer sessions enforce read-only access through OpenCode session permissions: a catch-all deny is followed by explicit allows only for in-project `read`, `glob`, `grep`, and skill lookup. The policy is applied at creation and reapplied before every review dispatch, including when recovering sessions created by older plugin versions. External-directory access, file mutation, shell execution, subagents, web tools, and every other unlisted permission remain denied; the role prompt is defense-in-depth, not the security boundary.
+- Reviewer sessions enforce read-only access through OpenCode session permissions: a catch-all deny is followed by explicit allows only for in-project `read`, `glob`, and `grep`. The policy is applied at creation and reapplied before every review dispatch, including when recovering sessions created by older plugin versions. External-directory access, file mutation, shell execution, subagents, web tools, and every other unlisted permission remain denied; the role prompt is defense-in-depth, not the security boundary.
 - Automatic assistant-text collection from current OpenCode `session.text.started` / `session.text.ended` events, preserving message and text-block order; on completion, the monitor prefers the durable `session.context` transcript to recover text events missed during startup.
 - Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
 - Reviewer decisions use a strict JSON contract; rejected work is sent back to the developer with the review feedback.
@@ -76,7 +76,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 2. **Participant sessions are isolated.** Developer work, each review run, and final coordination have separate OpenCode session IDs.
 3. **Orchestration is explicit.** Tasks have states, owners, dependencies, and acceptance criteria.
 4. **Recoverability is durable.** Persist checkpoints and events; reconcile stored work with actual OpenCode sessions after restart.
-5. **Safe by default.** Reviewer sessions enforce read-only access with OpenCode permissions: deny all by default and allow only the required read/search capabilities. Role prompts provide additional guidance but are not treated as an authorization boundary.
+5. **Safe by default.** Reviewer sessions enforce read-only access with OpenCode permissions: deny all by default and allow only file reading and search capabilities. Role prompts provide additional guidance but are not treated as an authorization boundary.
 6. **Bounded autonomy.** Teams have iteration limits plus pause, cancellation, and human approval controls.
 7. **UI is replaceable.** The orchestration core must not depend on Desktop-only or TUI-only APIs.
 

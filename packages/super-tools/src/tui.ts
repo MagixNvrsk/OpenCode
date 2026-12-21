@@ -113,7 +113,7 @@ export default Plugin.define({
       const team = snapshot.team as unknown as Team
       const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks as Task[] : []
       const action = await context.ui.dialog.select({ title: `${team.name} — ${team.status}`, options: [
-        { value: "summary", title: "Team summary" }, { value: "participant", title: "Add participant" },
+        { value: "summary", title: "Team summary" }, { value: "operations", title: "Diagnostics & worktrees" }, { value: "participant", title: "Add participant" },
         { value: "task", title: "Create task" }, { value: "assign", title: "Assign task" },
         { value: "start", title: "Start team" }, { value: "pause", title: "Pause team" },
         { value: "resume", title: "Resume team" }, { value: "cancel", title: "Cancel team" },
@@ -122,6 +122,23 @@ export default Plugin.define({
       ] })
       if (!action) return
       if (action === "summary") await alert(team.name, `Status: ${team.status}\nParticipants: ${team.participants?.map((item) => `${item.name} (${item.role})`).join(", ") || "—"}\nTasks: ${tasks.length}`)
+      else if (action === "operations") {
+        const report = await rpc["team.inspect"]({ teamID })
+        if (!record(report)) throw new Error("Team inspection unavailable.")
+        const lines = [`Status: ${team.status}`]
+        const render = (values: unknown, map: (item: Record<string, unknown>) => string) =>
+          Array.isArray(values) ? values.filter(record).map(map) : []
+        const reasons = render(report.stopReasons, (item) => `- ${field(item, "type") ?? "event"}${field(item, "detail") ? `: ${field(item, "detail")}` : ""}`)
+        lines.push("", "Stop reasons / recent events:", ...(reasons.length ? reasons : ["- No relevant stop events recorded."]))
+        const scheduling = record(report.scheduling) ? report.scheduling : {}
+        const diagnostics = render(scheduling.diagnostics, (item) => `- ${field(item, "taskID") ?? "task"} [${field(item, "code") ?? "diagnostic"}]: ${field(item, "message") ?? ""}`)
+        lines.push("", "Scheduling diagnostics:", ...(diagnostics.length ? diagnostics : ["- No scheduling blockers detected."]))
+        const sessions = render(report.sessions, (item) => `- ${field(item, "owner") ?? "Participant"} (${field(item, "role") ?? "session"}): ${field(item, "state") ?? "unknown"} — ${field(item, "sessionID") ?? "no session ID"}`)
+        lines.push("", "Participant sessions:", ...(sessions.length ? sessions : ["- No sessions recorded."]))
+        const worktrees = render(report.worktrees, (item) => `- ${field(item, "participant") ?? "Participant"}: ${field(item, "state") ?? "unknown"}${field(item, "directory") ? ` — ${field(item, "directory")}` : ""}`)
+        lines.push("", "Worktrees:", ...(worktrees.length ? worktrees : ["- No worktrees recorded."]))
+        await alert("Diagnostics & worktrees", lines.join("\n"))
+      }
       else if (action === "participant") await addParticipant(teamID)
       else if (action === "task") await createTask(teamID, team.participants ?? [])
       else if (action === "assign") {

@@ -1,4 +1,6 @@
 import { Plugin, Rpc } from "@opencode/plugin"
+import { resolve } from "node:path"
+import { diagnoseTeam } from "./team/diagnostics.js"
 import type { ParticipantRuntime } from "./team/participant-runtime.js"
 import type { TeamManager } from "./team/manager.js"
 
@@ -193,6 +195,7 @@ const definition = Rpc.define({
     "team.list": { input: emptyInput, output: jsonObject },
     "team.get": { input: teamIdInput, output: jsonObject },
     "team.diagnose": { input: teamIdInput, output: jsonObject },
+    "team.inspect": { input: teamIdInput, output: jsonObject },
     "team.start": { input: teamIdInput, output: jsonObject },
     "team.cancel": { input: teamIdInput, output: jsonObject },
     "team.pause": { input: teamIdInput, output: jsonObject },
@@ -283,6 +286,93 @@ export async function registerSuperToolsRpc(
     "team.resume": async (raw) => {
       const input = raw as TeamIDArgs
       return { team: await teams.resumeTeam(input.teamID) }
+    },
+    "team.inspect": async (raw) => {
+      const input = raw as TeamIDArgs
+      const team = await teams.get(input.teamID)
+      const tasks = await teams.listTasks(input.teamID)
+      const events = await teams.listEvents(input.teamID)
+      const relevantEvents = events.filter((event) =>
+        /status_changed|deadlock|cancel|failed|blocked|timeout|timed_out|heartbeat_stale|session_invalidated|recovery|interrupted/i.test(event.type),
+      ).slice(-20).reverse()
+      const stopReasons = relevantEvents.map((event) => {
+        const payload = event.payload
+        const detail = typeof payload.reason === "string" ? payload.reason
+          : typeof payload.error === "string" ? payload.error
+          : event.type === "team.status_changed"
+            ? `${String(payload.from ?? "unknown")} → ${String(payload.to ?? "unknown")}`
+            : typeof payload.to === "string" ? payload.to : ""
+        return { type: event.type, timestamp: event.timestamp, ...(event.taskID ? { taskID: event.taskID } : {}), ...(detail ? { detail } : {}) }
+      })
+
+      const sessionOwners = new Map<string, { owner: string; role: string; pending: boolean }>()
+      const addSession = (sessionID: string | undefined, owner: string, role: string, pending = false) => {
+        if (sessionID && !sessionOwners.has(sessionID)) sessionOwners.set(sessionID, { owner, role, pending })
+      }
+      for (const participant of team.participants) {
+        addSession(participant.sessionID, participant.name, participant.role)
+        if (!participant.sessionID) addSession(participant.pendingSessionID, participant.name, participant.role, true)
+      }
+      addSession(team.coordinatorSessionID, "Coordinator", "coordinator")
+      if (!team.coordinatorSessionID) addSession(team.pendingCoordinatorSessionID, "Coordinator", "coordinator", true)
+      for (const task of tasks) {
+        if (task.reviewerSessionID) addSession(task.reviewerSessionID, task.title, "reviewer")
+        else addSession(task.pendingReviewerSessionID, task.title, "reviewer", true)
+      }
+      const sessions = await Promise.all([...sessionOwners].map(async ([sessionID, owner]) => {
+        try {
+          const session = await context.session.get({ sessionID })
+          const busyAt = session.time?.busy
+          const idleAt = session.time?.idle
+          const active = busyAt !== undefined && (idleAt === undefined || busyAt > idleAt)
+          return {
+            sessionID, owner: owner.owner, role: owner.role,
+            state: active ? "active" : "idle",
+            ...(owner.pending ? { reservation: "pending" } : {}),
+            ...(busyAt !== undefined ? { busyAt } : {}),
+            ...(idleAt !== undefined ? { idleAt } : {}),
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          const missing = /404|not.?found|does not exist|was deleted/i.test(message)
+          return {
+            sessionID, owner: owner.owner, role: owner.role,
+            state: missing ? "missing" : "unavailable",
+            ...(owner.pending ? { reservation: "pending" } : {}),
+            detail: message,
+          }
+        }
+      }))
+
+      let worktrees: Array<Record<string, unknown>> = []
+      if (!team.worktreeIsolation) {
+        worktrees = team.participants.map((participant) => ({
+          participant: participant.name, state: "disabled",
+        }))
+      } else {
+        try {
+          const inventory = await context.worktree.list({ projectID: context.location.project.id })
+          const present = new Set(inventory.map((item) => resolve(item.directory)))
+          worktrees = team.participants.map((participant) => ({
+            participant: participant.name,
+            state: !participant.worktreeDirectory ? "unassigned"
+              : present.has(resolve(participant.worktreeDirectory)) ? "present" : "missing",
+            ...(participant.worktreeDirectory ? { directory: participant.worktreeDirectory } : {}),
+          }))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          worktrees = team.participants.map((participant) => ({
+            participant: participant.name, state: "unavailable",
+            ...(participant.worktreeDirectory ? { directory: participant.worktreeDirectory } : {}),
+            detail: message,
+          }))
+        }
+      }
+      return {
+        team, tasks, checkedAt: Date.now(), stopReasons,
+        scheduling: diagnoseTeam(team, tasks),
+        sessions, worktrees,
+      }
     },
     "team.get": async (raw) => {
       const input = raw as TeamIDArgs

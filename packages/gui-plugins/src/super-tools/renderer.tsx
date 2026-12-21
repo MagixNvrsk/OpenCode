@@ -102,6 +102,7 @@ const setup: Plugin.Setup<typeof Definition> = (ctx) => {
       title: `${team.name} — ${team.status}`,
       options: [
         { value: "summary", title: ctx.t("teamSummary") },
+        { value: "operations", title: ctx.t("teamDiagnostics") },
         { value: "participant", title: ctx.t("addParticipant") },
         { value: "task", title: ctx.t("createTask") },
         { value: "assign", title: ctx.t("assignTask") },
@@ -117,6 +118,32 @@ const setup: Plugin.Setup<typeof Definition> = (ctx) => {
     if (!action) return
     if (action === "summary") {
       await alert(team.name, `${ctx.t("status")}: ${team.status}\n${ctx.t("participants")}: ${team.participants?.map((item) => `${item.name} (${item.role})`).join(", ") || "—"}\n${ctx.t("tasks")}: ${tasks.length}`)
+    } else if (action === "operations") {
+      const report = await client["team.inspect"]({ teamID })
+      if (!record(report)) throw new Error("Team inspection is unavailable.")
+      const lines = [`${ctx.t("status")}: ${team.status}`]
+      const reasons = choices(report.stopReasons, (item) => {
+        const type = string(item, "type"), detail = string(item, "detail")
+        return type ? { value: type, title: type, description: detail } : undefined
+      })
+      lines.push("", ctx.t("stopReasons"), ...(reasons.length ? reasons.map((item) => `- ${item.title}${item.description ? `: ${item.description}` : ""}`) : [ctx.t("noStopReasons")]))
+      const scheduling = record(report.scheduling) ? report.scheduling : {}
+      const diagnostics = choices(scheduling.diagnostics, (item) => {
+        const taskID = string(item, "taskID"), message = string(item, "message"), code = string(item, "code")
+        return taskID && code ? { value: taskID + code, title: `${taskID} — ${code}`, description: message } : undefined
+      })
+      lines.push("", ctx.t("schedulingDiagnostics"), ...(diagnostics.length ? diagnostics.map((item) => `- ${item.title}${item.description ? `: ${item.description}` : ""}`) : [ctx.t("noSchedulingDiagnostics")]))
+      const sessions = choices(report.sessions, (item) => {
+        const owner = string(item, "owner"), role = string(item, "role"), state = string(item, "state"), id = string(item, "sessionID")
+        return owner && state ? { value: id ?? owner, title: `${owner} (${role ?? "participant"}): ${state}`, description: id } : undefined
+      })
+      lines.push("", ctx.t("participantSessions"), ...(sessions.length ? sessions.map((item) => `- ${item.title}${item.description ? ` — ${item.description}` : ""}`) : [ctx.t("noSessions")]))
+      const worktrees = choices(report.worktrees, (item) => {
+        const owner = string(item, "participant"), state = string(item, "state"), directory = string(item, "directory")
+        return owner && state ? { value: owner, title: `${owner}: ${state}`, description: directory } : undefined
+      })
+      lines.push("", ctx.t("worktreeStatus"), ...(worktrees.length ? worktrees.map((item) => `- ${item.title}${item.description ? ` — ${item.description}` : ""}`) : [ctx.t("noWorktrees")]))
+      await alert(ctx.t("teamDiagnostics"), lines.join("\n"))
     } else if (action === "participant") await addParticipant(client, teamID)
     else if (action === "task") await createTask(client, teamID, team.participants ?? [])
     else if (action === "assign") {

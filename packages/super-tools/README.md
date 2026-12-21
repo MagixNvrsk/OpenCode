@@ -41,8 +41,8 @@ The package coordinates independent AI participants through separate OpenCode se
 - Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
 - Dependency-aware initial task scheduler: `team.start` launches all currently unblocked assigned tasks, runs independent tasks concurrently across participants, and starts newly unblocked tasks after successful review. Each participant still has at most one running task; Coordinator follow-ups remain sequential.
 - RPC control surface for teams, participants, and tasks, including `team.start`, `task.execute`, safe-point pause, and resume.
-- Desktop GUI team-management command, registered as a built-in GUI plugin, for team creation, participant management, task creation/assignment, lifecycle controls, approval handling, task results, and Coordinator reports.
-- TUI team-management command, available in the command palette and on `Ctrl+Shift+T`, with the same RPC contract; the approval shortcut remains available on `Ctrl+Shift+A`.
+- Desktop GUI team-management command, registered as a built-in GUI plugin, for team creation, participant management, task creation/assignment, lifecycle controls, approval handling, task results, Coordinator reports, and read-only operational diagnostics (stop reasons, session liveness, and Worktree inventory).
+- TUI team-management command, available in the command palette and on `Ctrl+Shift+T`, with the same RPC contract and operational diagnostics; the approval shortcut remains available on `Ctrl+Shift+A`.
 - Per-team hard execution deadlines and persisted Developer / Reviewer / Coordinator heartbeat timestamps; stale heartbeats trigger liveness probes while hard deadlines interrupt and recover stalled stages.
 - Startup requeues retryable Developer work after session reconciliation, preserving active sessions and respecting per-participant concurrency and iteration limits.
 

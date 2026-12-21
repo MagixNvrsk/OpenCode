@@ -142,4 +142,44 @@ describe("Reviewer outcome restart recovery", () => {
     expect(coordinatorCalls).toBe(0)
     expect((await teams.getTask(team.id, pending.id)).status).toBe("pending")
   })
+
+  it("keeps a rejected outcome recoverable when Developer dispatch fails before starting", async () => {
+    const values = new Map<string, unknown>()
+    const beforeRestart = createManager(values)
+    const { team, task } = await createReviewingTask(beforeRestart, "Reviewer dispatch retry")
+    await beforeRestart.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer", approved: false, feedback: "Fix the edge case.",
+      expectedSessionID: "reviewer_session",
+    })
+
+    const afterRestart = createManager(values)
+    let calls = 0
+    const participants = {
+      executeTask: async ({ teamID, taskID }: { teamID: string; taskID: string }) => {
+        calls++
+        if (calls === 1) throw new Error("Temporary dispatch failure")
+        await afterRestart.startTask(teamID, taskID)
+        return { sessionID: "revision_session", taskID }
+      },
+      executeCoordinator: async () => { throw new Error("Coordinator must not start after rejection") },
+    } as unknown as ParticipantRuntime
+
+    await expect(resumeAfterReviewerOutcome(afterRestart, participants, team.id, task.id))
+      .rejects.toThrow("Temporary dispatch failure")
+
+    // No state transition happened before dispatch succeeded, so startup/retry
+    // can safely replay the durable rejection.
+    expect(await afterRestart.getTask(team.id, task.id)).toMatchObject({
+      status: "ready",
+      review: { approved: false, feedback: "Fix the edge case." },
+    })
+    expect(await resumeAfterReviewerOutcome(afterRestart, participants, team.id, task.id))
+      .toBe("revision_started")
+    expect(calls).toBe(2)
+    expect(await afterRestart.getTask(team.id, task.id)).toMatchObject({
+      status: "running",
+      review: undefined,
+    })
+  })
+
 })

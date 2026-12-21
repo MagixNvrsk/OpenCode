@@ -461,6 +461,26 @@ describe("TeamManager", () => {
     await expect(manager.assignTask(team.id, task.id, "developer_a")).rejects.toThrow("Cannot reassign a task in running state")
   })
 
+  it("serializes task creation with cancellation so no task appears after cancellation", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Creation and cancellation race" })
+
+    const [creation, cancellation] = await Promise.allSettled([
+      manager.createTask(team.id, { title: "Race task", description: "Must be included in cancellation snapshot." }),
+      manager.beginCancellation(team.id),
+    ])
+    expect(cancellation.status).toBe("fulfilled")
+    expect((await manager.get(team.id)).status).toBe("cancelled")
+
+    const persisted = await manager.listTasks(team.id)
+    if (creation.status === "fulfilled") {
+      expect(cancellation.value.tasks.map((task) => task.id)).toContain(creation.value.id)
+      expect(persisted.map((task) => task.id)).toContain(creation.value.id)
+    } else {
+      expect(persisted).toHaveLength(0)
+    }
+  })
+
   it("serializes reassignment with task start so a stale assignment cannot undo the start", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Assignment and start race" })

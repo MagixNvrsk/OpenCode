@@ -748,7 +748,7 @@ export class TeamManager {
       updatedAt: now,
     }
     await this.store.saveTask(updated)
-    await this.event(teamID, "task.execution_failed", { taskID, error: error.trim() })
+    await this.event(teamID, "task.execution_failed", { taskID, error: error.trim() }, taskID)
     return updated
   }
 

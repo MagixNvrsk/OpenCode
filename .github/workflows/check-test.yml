@@ -16,6 +16,7 @@ on:
       - "packages/core/test/config/skill.test.ts"
       - "bun.lock"
       - ".github/workflows/check-test.yml"
+      - ".github/workflows/super-tools.yml"
   workflow_dispatch:
     inputs:
       quarantine:

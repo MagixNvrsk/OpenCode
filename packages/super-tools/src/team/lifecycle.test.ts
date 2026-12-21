@@ -196,6 +196,9 @@ describe("full team lifecycle", () => {
     await teams.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
     await teams.attachCoordinatorSession(team.id, "coordinator_session")
     await teams.recordCoordinatorOutcome(team.id, "needs_attention", "Three follow-ups remain.", "coordinator_session")
+    await teams.recordCoordinatorOutcome(team.id, "needs_attention", "Three follow-ups remain.", "coordinator_session")
+    expect((await teams.listEvents(team.id)).filter((event) => event.type === "team.coordinator_needs_attention"))
+      .toHaveLength(1)
 
     const decision = [
       { title: "First follow-up", description: "Persist the first task.", acceptanceCriteria: ["First passes."] },

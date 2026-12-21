@@ -253,6 +253,43 @@ describe("full team lifecycle", () => {
       .toHaveLength(4)
   })
 
+  it("serializes concurrent Coordinator follow-up acceptance without duplicate tasks", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Concurrent Coordinator follow-ups" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const original = await teams.createTask(team.id, {
+      title: "Initial task", description: "Complete before Coordinator follow-ups.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, original.id)
+    await teams.submitTaskResult(team.id, original.id, "Initial implementation complete.")
+    await teams.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
+    await teams.attachCoordinatorSession(team.id, "coordinator_session")
+    const decision = [{
+      title: "One follow-up",
+      description: "Persist one bounded task.",
+      acceptanceCriteria: ["The follow-up is present exactly once."],
+    }]
+
+    const [first, second] = await Promise.all([
+      teams.acceptCoordinatorFollowUps(team.id, "coordinator_session", decision, "One item remains."),
+      teams.acceptCoordinatorFollowUps(team.id, "coordinator_session", decision, "One item remains."),
+    ])
+
+    expect(first.map((task) => task.id)).toEqual(second.map((task) => task.id))
+    expect((await teams.listTasks(team.id)).filter((task) =>
+      task.origin === "coordinator" && task.coordinatorSessionID === "coordinator_session",
+    )).toHaveLength(1)
+    expect((await teams.listEvents(team.id)).filter((event) =>
+      event.type === "team.coordinator_followups_accepted",
+    )).toHaveLength(1)
+  })
+
   it("serializes a task start with concurrent cancellation", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Start and cancel race" })

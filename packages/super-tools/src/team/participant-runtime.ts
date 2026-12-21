@@ -390,16 +390,16 @@ export class ParticipantRuntime {
     }
     if (!sessionID) {
       const created = await this.context.session.create({
-        title: \`[\${team.name}] Review: \${task.title}\`,
+        title: `[${team.name}] Review: ${task.title}`,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),
       })
       sessionID = created.id
-      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      messageID = `msg_${randomUUID().replaceAll("-", "")}`
       await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, sessionID, messageID)
     } else if (!messageID) {
       // Upgrade legacy persisted sessions before dispatching a prompt.
-      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      messageID = `msg_${randomUUID().replaceAll("-", "")}`
       await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, sessionID, messageID)
     }
 
@@ -497,16 +497,16 @@ export class ParticipantRuntime {
 
     if (!sessionID) {
       const created = await this.context.session.create({
-        title: \`[\${team.name}] Final coordination\`,
+        title: `[${team.name}] Final coordination`,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),
       })
       sessionID = created.id
-      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      messageID = `msg_${randomUUID().replaceAll("-", "")}`
       await this.teams.attachCoordinatorSession(input.teamID, sessionID, messageID)
     } else if (!messageID) {
       // Upgrade legacy persisted sessions before dispatching a prompt.
-      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      messageID = `msg_${randomUUID().replaceAll("-", "")}`
       await this.teams.attachCoordinatorSession(input.teamID, sessionID, messageID)
     }
     const instructions = await this.loadInstructions(coordinator.soulPath)

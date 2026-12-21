@@ -69,8 +69,10 @@ describe("Reviewer outcome restart recovery", () => {
 
     expect(await resumeAfterReviewerOutcome(afterRestart, participants, team.id, task.id))
       .toBe("revision_started")
+    // startTask consumes the durable review marker when the revision is dispatched;
+    // a replay after that point must be ignored rather than dispatched twice.
     expect(await resumeAfterReviewerOutcome(afterRestart, participants, team.id, task.id))
-      .toBe("waiting")
+      .toBe("ignored")
     expect(calls).toEqual([task.id])
     expect(await afterRestart.getTask(team.id, task.id)).toMatchObject({
       status: "running",

@@ -4,7 +4,7 @@ import { StateStore } from "../storage/state.js"
 import { TeamManager } from "./manager.js"
 import { ParticipantRuntime } from "./participant-runtime.js"
 
-function createManager() {
+function createSharedStorage() {
   const values = new Map<string, unknown>()
   const storage = {
     get: async (key: string) => values.get(key),
@@ -22,6 +22,10 @@ function createManager() {
     }),
   } as unknown as Plugin.Context["storage"]
 
+  return storage
+}
+
+function createManager(storage = createSharedStorage()) {
   return new TeamManager(new StateStore(storage))
 }
 

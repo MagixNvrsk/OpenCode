@@ -138,6 +138,44 @@ describe("ParticipantRuntime", () => {
       .toBe("shared_developer_session")
   })
 
+  it("replaces a persisted participant session that no longer exists", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Missing participant session" })
+    await teams.addParticipant(team.id, {
+      id: "developer",
+      name: "Developer",
+      role: "developer",
+      soulPath: "agents/developer/soul.md",
+      sessionID: "deleted_developer_session",
+    })
+
+    const lookups: string[] = []
+    let createCalls = 0
+    const context = {
+      session: {
+        get: async ({ sessionID }: { sessionID: string }) => {
+          lookups.push(sessionID)
+          throw new Error("Session not found")
+        },
+        create: async () => {
+          createCalls++
+          return { id: "replacement_developer_session" }
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const sessionID = await runtime.openSession({ teamID: team.id, participantID: "developer" })
+
+    expect(sessionID).toBe("replacement_developer_session")
+    expect(lookups).toEqual(["deleted_developer_session"])
+    expect(createCalls).toBe(1)
+    expect((await teams.get(team.id)).participants.find((item) => item.id === "developer")?.sessionID)
+      .toBe("replacement_developer_session")
+    expect((await teams.listEvents(team.id)).map((event) => event.type))
+      .toContain("participant.session_invalidated")
+  })
+
   it("coalesces concurrent Developer task starts into one session and prompt", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Concurrent Developer task start" })

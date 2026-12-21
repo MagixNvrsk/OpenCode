@@ -452,6 +452,14 @@ export class TeamManager {
   }
 
   async releaseCoordinatorSession(teamID: string, sessionID: string, reason: string): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, () => this.releaseCoordinatorSessionUnlocked(teamID, sessionID, reason))
+  }
+
+  private async releaseCoordinatorSessionUnlocked(
+    teamID: string,
+    sessionID: string,
+    reason: string,
+  ): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.coordinatorSessionID !== sessionID) return team
     const updated = {

@@ -964,14 +964,22 @@ describe("ParticipantRuntime", () => {
   it("uses the same deterministic reservation across independent managers sharing storage", async () => {
     let armed = false
     let arrivals = 0
+    let phases = 0
     let releaseReads!: () => void
-    const readsReleased = new Promise<void>((resolve) => { releaseReads = resolve })
+    let readsReleased = new Promise<void>((resolve) => { releaseReads = resolve })
     const storage = createSharedStorage(async (key) => {
-      if (!armed || !key.startsWith("super-tools:v1:team:") || arrivals >= 2) return
+      if (!armed || !key.startsWith("super-tools:v1:team:")) return
+      const gate = readsReleased
       arrivals++
-      if (arrivals === 2) releaseReads()
-      await readsReleased
-      if (arrivals === 2) armed = false
+      if (arrivals === 2) {
+        arrivals = 0
+        phases++
+        const release = releaseReads
+        readsReleased = new Promise<void>((resolve) => { releaseReads = resolve })
+        release()
+        if (phases === 2) armed = false
+      }
+      await gate
     })
     const teamsA = createManager(storage)
     const team = await teamsA.create({ name: "Cross-manager reservation" })
@@ -981,11 +989,13 @@ describe("ParticipantRuntime", () => {
     const teamsB = createManager(storage)
     const sessions = new Map<string, { id: string }>()
     let createCalls = 0
+    const requestedIDs: string[] = []
     const context = {
       session: {
         create: async ({ id }: { id?: string }) => {
           if (!id) throw new Error("Expected deterministic session ID")
           createCalls++
+          requestedIDs.push(id)
           const existing = sessions.get(id)
           if (existing) return existing
           const session = { id }
@@ -1010,7 +1020,8 @@ describe("ParticipantRuntime", () => {
 
     expect(sessionA).toBe(sessionB)
     expect(sessions.size).toBe(1)
-    expect(createCalls).toBeGreaterThanOrEqual(1)
+    expect(createCalls).toBe(2)
+    expect(new Set(requestedIDs)).toEqual(new Set([sessionA]))
     expect((await teamsA.get(team.id)).participants[0].sessionID).toBe(sessionA)
   })
 

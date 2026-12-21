@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import type { Plugin } from "@opencode/plugin"
 import { StateStore } from "../storage/state.js"
 import { TeamManager } from "./manager.js"
+import { ParticipantRuntime } from "./participant-runtime.js"
 
 function createManager() {
   const values = new Map<string, unknown>()
@@ -269,6 +270,38 @@ describe("TeamManager", () => {
       "Task iteration limit reached: 1",
     )
     expect((await manager.getTask(team.id, task.id)).status).toBe("ready")
+  })
+
+  it("revokes callback authorization before interrupting participant sessions", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Cancellation ordering" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "developer_session")
+    const task = await manager.createTask(team.id, {
+      title: "Active implementation", description: "Must be stopped safely.", assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+
+    let interruptCalls = 0
+    const context = {
+      session: {
+        interrupt: async ({ sessionID }: { sessionID: string }) => {
+          interruptCalls++
+          expect(sessionID).toBe("developer_session")
+          expect((await manager.get(team.id)).status).toBe("cancelled")
+          await expect(manager.submitTaskResult(team.id, task.id, "Late callback"))
+            .rejects.toThrow("Cannot submit task results while team is cancelled")
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, manager)
+
+    const result = await runtime.cancelTeam(team.id)
+    expect(interruptCalls).toBe(1)
+    expect(result).toEqual({ interruptedSessions: 1, failedTasks: 1 })
+    expect((await manager.getTask(team.id, task.id)).status).toBe("failed")
   })
 
   it("rejects a late Developer result after team cancellation", async () => {

@@ -12,6 +12,8 @@ export interface ParticipantDefinition {
   /** Omit to inherit the model selected by the initiating session. */
   model?: { providerID: string; modelID: string }
   sessionID?: string
+  /** Reserved before session.create so retries reuse the same OpenCode ID. */
+  pendingSessionID?: string
 }
 
 export interface TeamRecord {

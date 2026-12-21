@@ -553,7 +553,7 @@ export class ParticipantRuntime {
         // the running session without waiting for the model to finish.
         promptPromise: this.context.session.prompt({
           sessionID,
-          ...(messageID ? { id: messageID } : {}),
+          ...(messageID ? { id: messageID as NonNullable<Parameters<Plugin.Context["session"]["prompt"]>[0]["id"]> } : {}),
           text,
           delivery: "steer",
           resume: true,

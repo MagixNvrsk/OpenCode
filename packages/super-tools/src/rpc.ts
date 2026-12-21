@@ -213,6 +213,8 @@ const definition = Rpc.define({
   events: {},
 })
 
+export { definition as SuperToolsRpc }
+
 type TeamCreateArgs = {
   name: string
   iterationLimit?: number

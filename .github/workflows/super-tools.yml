@@ -47,6 +47,14 @@ jobs:
         working-directory: packages/super-tools
         run: bun run typecheck
 
+      - name: Typecheck GUI Plugins
+        working-directory: packages/gui-plugins
+        run: bun run typecheck
+
+      - name: Typecheck TUI
+        working-directory: packages/tui
+        run: bun run typecheck
+
       - name: Test changed core skill integration
         working-directory: packages/core
         run: bun test test/config/skill.test.ts

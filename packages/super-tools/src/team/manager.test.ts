@@ -375,6 +375,9 @@ describe("TeamManager", () => {
     })
 
     await manager.startTask(team.id, task.id)
+    await expect(manager.approveTask(team.id, task.id, "owner")).rejects.toThrow(
+      "Task is not awaiting human approval",
+    )
     await manager.submitTaskResult(team.id, task.id, "Implementation ready.")
     const reviewed = await manager.reviewTask(team.id, task.id, {
       reviewerID: "reviewer",
@@ -382,10 +385,6 @@ describe("TeamManager", () => {
     })
     expect(reviewed.status).toBe("awaiting_approval")
     expect(reviewed.finishedAt).toBeUndefined()
-    await expect(manager.approveTask(team.id, task.id, "owner")).rejects.toThrow(
-      "Task is not awaiting human approval",
-    )
-
     const rejected = await manager.rejectTask(team.id, task.id, "owner", "Please add a migration note.")
     expect(rejected.status).toBe("ready")
     expect(rejected.humanApproval).toMatchObject({

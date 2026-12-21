@@ -591,4 +591,164 @@ describe("participant session monitor", () => {
     }
   })
 
+  it("restarts a timed-out Reviewer session without accepting its stale callback", async () => {
+    const teams = createManager()
+    const team = await teams.create({
+      name: "Reviewer timeout", executionTimeoutMs: 1_000, heartbeatTimeoutMs: 1_000,
+    })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Review timeout", description: "Recreate the timed-out reviewer session.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation result.")
+    await teams.attachReviewSession(team.id, task.id, "reviewer", "old_review_session")
+
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    let interruptCalls = 0
+    let reviewCalls = 0
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        interrupt: async () => { interruptCalls++ },
+        context: async () => [],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const participants = {
+      executeReview: async ({ teamID, taskID }: { teamID: string; taskID: string }) => {
+        reviewCalls++
+        await teams.attachReviewSession(teamID, taskID, "reviewer", "new_review_session")
+        return { sessionID: "new_review_session", taskID }
+      },
+    } as unknown as ParticipantRuntime
+    const stop = monitorParticipantSessions(context, teams, participants, {
+      watchdogIntervalMs: 2,
+      now: () => Date.now() + 2_000,
+    })
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await teams.getTask(team.id, task.id)).reviewerSessionID === "new_review_session") break
+        await new Promise((resolve) => setTimeout(resolve, 2))
+      }
+      expect((await teams.getTask(team.id, task.id)).reviewerSessionID).toBe("new_review_session")
+      expect(interruptCalls).toBe(1)
+      expect(reviewCalls).toBe(1)
+      expect((await teams.listEvents(team.id)).map((event) => event.type))
+        .toContain("task.review_execution_recovered")
+    } finally {
+      stop()
+    }
+  })
+
+  it("restarts a timed-out Coordinator session after releasing its old ownership", async () => {
+    const teams = createManager()
+    const team = await teams.create({
+      name: "Coordinator timeout", executionTimeoutMs: 1_000, heartbeatTimeoutMs: 1_000,
+    })
+    await teams.setStatus(team.id, "running")
+    await teams.attachCoordinatorSession(team.id, "old_coordinator_session")
+
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    let interruptCalls = 0
+    let coordinatorCalls = 0
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        interrupt: async () => { interruptCalls++ },
+        context: async () => [],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const participants = {
+      executeCoordinator: async ({ teamID }: { teamID: string }) => {
+        coordinatorCalls++
+        await teams.attachCoordinatorSession(teamID, "new_coordinator_session")
+        return { sessionID: "new_coordinator_session" }
+      },
+    } as unknown as ParticipantRuntime
+    const stop = monitorParticipantSessions(context, teams, participants, {
+      watchdogIntervalMs: 2,
+      now: () => Date.now() + 2_000,
+    })
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await teams.get(team.id)).coordinatorSessionID === "new_coordinator_session") break
+        await new Promise((resolve) => setTimeout(resolve, 2))
+      }
+      expect((await teams.get(team.id)).coordinatorSessionID).toBe("new_coordinator_session")
+      expect(interruptCalls).toBe(1)
+      expect(coordinatorCalls).toBe(1)
+      expect((await teams.listEvents(team.id)).map((event) => event.type))
+        .toContain("team.coordinator_execution_recovered")
+    } finally {
+      stop()
+    }
+  })
+
+  it("reports a stale heartbeat but does not interrupt a still-active long tool call", async () => {
+    const teams = createManager()
+    const team = await teams.create({
+      name: "Stale heartbeat", executionTimeoutMs: 60_000, heartbeatTimeoutMs: 1_000,
+    })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.attachSession(team.id, "developer", "long_tool_session")
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Long tool call", description: "No text event is emitted while the tool runs.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    let interruptCalls = 0
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        interrupt: async () => { interruptCalls++ },
+        context: async () => [],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const stop = monitorParticipantSessions(context, teams, {} as ParticipantRuntime, {
+      watchdogIntervalMs: 2,
+      now: () => Date.now() + 2_000,
+    })
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const events = await teams.listEvents(team.id)
+        if (events.some((event) => event.type === "execution.heartbeat_stale")) break
+        await new Promise((resolve) => setTimeout(resolve, 2))
+      }
+      expect((await teams.getTask(team.id, task.id)).status).toBe("running")
+      expect(interruptCalls).toBe(0)
+      expect((await teams.listEvents(team.id)).map((event) => event.type))
+        .toContain("execution.heartbeat_stale")
+    } finally {
+      stop()
+    }
+  })
+
 })

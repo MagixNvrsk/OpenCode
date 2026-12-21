@@ -258,6 +258,9 @@ describe("full team lifecycle", () => {
     const task = await teams.createTask(team.id, {
       title: "Race task", description: "A start racing with cancellation.", assigneeID: "developer",
     })
+    const queued = await teams.createTask(team.id, {
+      title: "Queued task", description: "Must not start after cancellation.", assigneeID: "developer",
+    })
     await teams.startTeam(team.id)
 
     const starting = teams.startTask(team.id, task.id)
@@ -268,7 +271,8 @@ describe("full team lifecycle", () => {
     expect(cancellation.team.status).toBe("cancelled")
     expect(cancellation.tasks.map((item) => item.id)).toContain(task.id)
     expect(cancellation.tasks.find((item) => item.id === task.id)?.status).toBe("running")
-    await expect(teams.startTask(team.id, task.id)).rejects.toThrow("Cannot start tasks while team is cancelled")
+    expect(cancellation.tasks.find((item) => item.id === queued.id)?.status).toBe("pending")
+    await expect(teams.startTask(team.id, queued.id)).rejects.toThrow("Cannot start tasks while team is cancelled")
     expect((await teams.get(team.id)).status).toBe("cancelled")
   })
 

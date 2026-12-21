@@ -159,25 +159,21 @@ describe("ParticipantRuntime", () => {
     const teams = createManager()
     const team = await teams.create({ name: "Forced worktree cleanup", worktreeIsolation: true })
     await teams.addParticipant(team.id, {
-      id: "developer_a", name: "Developer A", role: "developer", soulPath: "agents/developer/soul.md",
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
     })
-    await teams.addParticipant(team.id, {
-      id: "developer_b", name: "Developer B", role: "developer", soulPath: "agents/developer/soul.md",
-    })
-    await teams.attachParticipantWorktree(team.id, "developer_a", "C:/worktrees/shared")
-    await teams.attachParticipantWorktree(team.id, "developer_b", "C:/worktrees/shared")
+    await teams.attachParticipantWorktree(team.id, "developer", "C:/worktrees/forced")
     const removals: Array<{ projectID: string; directory: string; force: boolean }> = []
     const context = {
       location: { project: { id: "project_123", canonical: "C:/projects/opencode" } },
       worktree: {
-        list: async () => [{ directory: "C:/worktrees/shared" }],
+        list: async () => [{ directory: "C:/worktrees/forced" }],
         remove: async (input: { projectID: string; directory: string; force: boolean }) => { removals.push(input) },
       },
     } as unknown as Plugin.Context
     const runtime = new ParticipantRuntime(context, teams)
 
     await runtime.cleanupTeamWorktrees(team.id, true)
-    expect(removals).toEqual([{ projectID: "project_123", directory: "C:/worktrees/shared", force: true }])
+    expect(removals).toEqual([{ projectID: "project_123", directory: "C:/worktrees/forced", force: true }])
     expect((await teams.get(team.id)).participants.every((item) => !item.worktreeDirectory)).toBe(true)
   })
 

@@ -19,10 +19,6 @@ function teamChoice(value: Record<string, unknown>): Choice | undefined {
   const id = field(value, "id"), name = field(value, "name"), status = field(value, "status")
   return id && name && status ? { value: id, title: name, description: status } : undefined
 }
-function taskChoice(value: Record<string, unknown>): Choice | undefined {
-  const id = field(value, "id"), title = field(value, "title"), status = field(value, "status")
-  return id && title && status ? { value: id, title, description: status } : undefined
-}
 function failure(error: unknown): string { return error instanceof Error ? error.message : String(error) }
 
 export default Plugin.define({

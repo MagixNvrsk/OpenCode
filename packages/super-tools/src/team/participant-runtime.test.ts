@@ -776,7 +776,6 @@ describe("ParticipantRuntime", () => {
       { action: "glob", resource: "*", effect: "allow" },
       { action: "grep", resource: "*", effect: "allow" },
       { action: "skill", resource: "*", effect: "allow" },
-      { action: "external_directory", resource: "*", effect: "allow" },
     ])
 
     // OpenCode evaluates the last matching session rule; the catch-all deny
@@ -787,7 +786,7 @@ describe("ParticipantRuntime", () => {
     expect(effect("glob")).toBe("allow")
     expect(effect("grep")).toBe("allow")
     expect(effect("skill")).toBe("allow")
-    expect(effect("external_directory")).toBe("allow")
+    expect(effect("external_directory")).toBe("deny")
     expect(effect("edit")).toBe("deny")
     expect(effect("write")).toBe("deny")
     expect(effect("patch")).toBe("deny")

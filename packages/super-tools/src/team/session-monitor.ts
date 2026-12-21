@@ -83,6 +83,7 @@ export function monitorParticipantSessions(
                 team.id,
                 task.id,
                 "Developer session finished before startup recovery could resume monitoring; retry the task.",
+                { preserveDispatchMessageID: true },
               )
               continue
             }
@@ -215,7 +216,7 @@ export function monitorParticipantSessions(
                 const reason = health === "timed_out"
                   ? "Developer execution exceeded its configured hard timeout"
                   : "Developer session became inactive before returning a result"
-                await teams.failTask(team.id, task.id, reason)
+                await teams.failTask(team.id, task.id, reason, { preserveDispatchMessageID: true })
                 await teams.recordEvent(team.id, "task.execution_recovered", {
                   taskID: task.id, sessionID, reason, attempts: current.attempts,
                 }, task.id)

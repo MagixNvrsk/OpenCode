@@ -621,6 +621,104 @@ describe("TeamManager", () => {
     expect((await manager.get(team.id)).coordinatorSessionID).toBe("current_coordinator_session")
   })
 
+  it("does not let a stale task heartbeat overwrite a completed review", async () => {
+    const values = new Map<string, unknown>()
+    let blockNextTaskRead = false
+    let enteredRead!: () => void
+    let releaseRead!: () => void
+    const readEntered = new Promise<void>((resolve) => { enteredRead = resolve })
+    const readGate = new Promise<void>((resolve) => { releaseRead = resolve })
+    const storage = {
+      get: async (key: string) => {
+        const snapshot = values.get(key)
+        if (blockNextTaskRead && key.startsWith("super-tools:v1:task:")) {
+          blockNextTaskRead = false
+          enteredRead()
+          await readGate
+        }
+        return snapshot
+      },
+      set: async (key: string, value: unknown) => { values.set(key, value) },
+      remove: async (key: string) => { values.delete(key) },
+      scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
+        entries: [...values.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .slice(0, limit ?? 500)
+          .map(([key, value]) => ({ key, value })),
+      }),
+    } as unknown as Plugin.Context["storage"]
+    const manager = new TeamManager(new StateStore(storage))
+    const team = await manager.create({ name: "Heartbeat review race" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer",
+      soulPath: "agents/developer/soul.md", sessionID: "developer_session",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Review race", description: "Heartbeat must not resurrect this task.", assigneeID: "developer",
+    })
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Evidence is complete.")
+    await manager.attachReviewSession(team.id, task.id, "reviewer", "reviewer_race_session")
+
+    blockNextTaskRead = true
+    const heartbeat = manager.recordTaskHeartbeat(team.id, task.id, "reviewer", "reviewer_race_session")
+    await readEntered
+    const review = manager.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer", approved: true, expectedSessionID: "reviewer_race_session",
+    })
+    releaseRead()
+    await Promise.all([heartbeat, review])
+
+    expect((await manager.getTask(team.id, task.id)).status).toBe("completed")
+  })
+
+  it("does not let a stale Coordinator heartbeat restore a released session", async () => {
+    const values = new Map<string, unknown>()
+    let blockNextTeamRead = false
+    let enteredRead!: () => void
+    let releaseRead!: () => void
+    const readEntered = new Promise<void>((resolve) => { enteredRead = resolve })
+    const readGate = new Promise<void>((resolve) => { releaseRead = resolve })
+    const storage = {
+      get: async (key: string) => {
+        const snapshot = values.get(key)
+        if (blockNextTeamRead && key.startsWith("super-tools:v1:team:")) {
+          blockNextTeamRead = false
+          enteredRead()
+          await readGate
+        }
+        return snapshot
+      },
+      set: async (key: string, value: unknown) => { values.set(key, value) },
+      remove: async (key: string) => { values.delete(key) },
+      scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
+        entries: [...values.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .slice(0, limit ?? 500)
+          .map(([key, value]) => ({ key, value })),
+      }),
+    } as unknown as Plugin.Context["storage"]
+    const manager = new TeamManager(new StateStore(storage))
+    const team = await manager.create({ name: "Coordinator heartbeat race" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coordinator_race_session")
+
+    blockNextTeamRead = true
+    const heartbeat = manager.recordCoordinatorHeartbeat(team.id, "coordinator_race_session")
+    await readEntered
+    const release = manager.releaseCoordinatorSession(
+      team.id, "coordinator_race_session", "execution_finished",
+    )
+    releaseRead()
+    await Promise.all([heartbeat, release])
+
+    expect((await manager.get(team.id)).coordinatorSessionID).toBeUndefined()
+  })
+
   it("finds review work by the dedicated reviewer session and can block exhausted work", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Reviewer mapping", iterationLimit: 1 })

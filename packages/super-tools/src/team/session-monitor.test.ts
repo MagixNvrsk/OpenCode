@@ -237,6 +237,60 @@ describe("participant session monitor", () => {
     }
   })
 
+  it("interrupts and replaces an active Reviewer session when its read-only permissions cannot be applied", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Reviewer permission failure recovery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Secure recovered review", description: "Do not resume an unprotected Reviewer session.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation evidence.")
+    await teams.attachReviewSession(team.id, task.id, "reviewer", "unsafe_reviewer_session")
+
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    const interrupts: string[] = []
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        interrupt: async ({ sessionID }: { sessionID: string }) => { interrupts.push(sessionID) },
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const participants = {
+      enforceReviewerPermissions: async () => { throw new Error("Permission update unavailable") },
+      executeReview: async ({ teamID, taskID }: { teamID: string; taskID: string }) => {
+        await teams.attachReviewSession(teamID, taskID, "reviewer", "protected_reviewer_session")
+        return { sessionID: "protected_reviewer_session", taskID }
+      },
+    } as unknown as ParticipantRuntime
+    const stop = monitorParticipantSessions(context, teams, participants, { watchdogIntervalMs: 2 })
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await teams.getTask(team.id, task.id)).reviewerSessionID === "protected_reviewer_session") break
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      expect(interrupts).toContain("unsafe_reviewer_session")
+      expect((await teams.getTask(team.id, task.id)).reviewerSessionID).toBe("protected_reviewer_session")
+      const events = await teams.listEvents(team.id)
+      expect(events.map((event) => event.type)).toContain("task.reviewer_permission_enforcement_failed")
+      expect(events.map((event) => event.type)).toContain("task.review_execution_recovered")
+    } finally {
+      stop()
+    }
+  })
+
   it("recovers an active Coordinator session after monitor restart and persists its completion", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Coordinator restart recovery" })

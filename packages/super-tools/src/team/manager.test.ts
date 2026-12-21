@@ -461,6 +461,30 @@ describe("TeamManager", () => {
     await expect(manager.assignTask(team.id, task.id, "developer_a")).rejects.toThrow("Cannot reassign a task in running state")
   })
 
+  it("serializes reassignment with task start so a stale assignment cannot undo the start", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Assignment and start race" })
+    for (const id of ["developer_a", "developer_b"]) {
+      await manager.addParticipant(team.id, {
+        id, name: id, role: "developer", soulPath: "agents/developer/soul.md",
+      })
+    }
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Concurrent assignment", description: "Assignment must not overwrite a start.",
+      assigneeID: "developer_a",
+    })
+
+    const results = await Promise.allSettled([
+      manager.assignTask(team.id, task.id, "developer_b"),
+      manager.startTask(team.id, task.id),
+    ])
+    expect(results.some((result) => result.status === "fulfilled")).toBe(true)
+    const persisted = await manager.getTask(team.id, task.id)
+    expect(persisted.status).toBe("running")
+    expect(["developer_a", "developer_b"]).toContain(persisted.assigneeID)
+  })
+
   it("starts a team only after tasks exist and allows an idempotent start", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Team start" })

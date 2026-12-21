@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import type { AuditEvent, ParticipantDefinition, TaskRecord, TeamRecord, TeamStatus } from "../storage/state.js"
 import { diagnoseTeam as buildTeamDiagnostics, type TeamDiagnosticReport } from "./diagnostics.js"
 import { StateStore } from "../storage/state.js"
@@ -393,6 +394,7 @@ export class TeamManager {
       status: "running",
       error: undefined,
       attempts: task.attempts + 1,
+      dispatchMessageID: task.dispatchMessageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
       startedAt: now,
       heartbeatAt: now,
       reviewerStartedAt: undefined,
@@ -784,6 +786,7 @@ export class TeamManager {
           team.id,
           task.id,
           "OpenCode restarted while this task was running; retry it to resume work.",
+          { preserveDispatchMessageID: true },
         )
         interruptedTasks++
         teamInterruptedTasks++
@@ -810,11 +813,21 @@ export class TeamManager {
     return undefined
   }
 
-  async failTask(teamID: string, taskID: string, error: string): Promise<TaskRecord> {
-    return this.withTeamLock(teamID, () => this.failTaskUnlocked(teamID, taskID, error))
+  async failTask(
+    teamID: string,
+    taskID: string,
+    error: string,
+    options: { preserveDispatchMessageID?: boolean } = {},
+  ): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.failTaskUnlocked(teamID, taskID, error, options))
   }
 
-  private async failTaskUnlocked(teamID: string, taskID: string, error: string): Promise<TaskRecord> {
+  private async failTaskUnlocked(
+    teamID: string,
+    taskID: string,
+    error: string,
+    options: { preserveDispatchMessageID?: boolean },
+  ): Promise<TaskRecord> {
     assertNonEmpty(error, "Task error")
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "running") return task
@@ -822,6 +835,7 @@ export class TeamManager {
     const updated: TaskRecord = {
       ...task,
       status: "failed",
+      dispatchMessageID: options.preserveDispatchMessageID ? task.dispatchMessageID : undefined,
       error: error.trim(),
       finishedAt: now,
       updatedAt: now,
@@ -847,6 +861,7 @@ export class TeamManager {
     const updated: TaskRecord = {
       ...task,
       status: "review",
+      dispatchMessageID: undefined,
       result: result.trim(),
       updatedAt: now,
     }

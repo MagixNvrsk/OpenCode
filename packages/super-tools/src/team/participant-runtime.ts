@@ -66,6 +66,55 @@ export class ParticipantRuntime {
     await this.context.session.update({ sessionID, permissions: REVIEWER_SESSION_PERMISSIONS })
   }
 
+  /** Ensure a stable, participant-owned Git Worktree for isolated team execution. */
+  private async ensureParticipantWorktree(teamID: string, participantID: string): Promise<string | undefined> {
+    const team = await this.teams.get(teamID)
+    if (!team.worktreeIsolation) return undefined
+    const participant = this.requireParticipant(team.participants, participantID)
+    const projectID = this.context.location.project.id
+    const key = createHash("sha256").update(`${teamID}:${participantID}`).digest("hex").slice(0, 24)
+    const directory = participant.worktreeDirectory ??
+      resolve(this.context.location.project.canonical, ".opencode", "worktrees", `super-tools-${key}`)
+    const inventory = await this.context.worktree.list({ projectID })
+    const existing = inventory.find((item) => resolve(item.directory) === resolve(directory))
+    const worktree = existing
+      ? { directory: existing.directory }
+      : await this.context.worktree.create({
+        projectID,
+        directory,
+        name: `super-tools-${key}`,
+      })
+    await this.teams.attachParticipantWorktree(teamID, participantID, worktree.directory)
+    return worktree.directory
+  }
+
+  /**
+   * Remove participant worktrees only after team execution and approval activity
+   * has stopped. Dirty worktrees require an explicit force=true request.
+   */
+  async cleanupTeamWorktrees(teamID: string, force = false): Promise<string[]> {
+    const team = await this.teams.get(teamID)
+    if (team.status === "running") throw new Error("Cannot clean worktrees while the team is running")
+    const tasks = await this.teams.listTasks(teamID)
+    const active = tasks.find((task) =>
+      task.status === "running" || task.status === "review" || task.status === "awaiting_approval",
+    )
+    if (active) throw new Error(`Cannot clean worktrees while task is ${active.status}: ${active.id}`)
+    const removed: string[] = []
+    for (const participant of team.participants) {
+      const directory = participant.worktreeDirectory
+      if (!directory) continue
+      await this.context.worktree.remove({
+        projectID: this.context.location.project.id,
+        directory,
+        force,
+      })
+      await this.teams.clearParticipantWorktree(teamID, participant.id, directory)
+      removed.push(directory)
+    }
+    return removed
+  }
+
   /** Serialize prompt dispatch against cancellation without holding the lock while a model runs. */
   private async withDispatchLock<T>(teamID: string, operation: () => Promise<T>): Promise<T> {
     const previous = this.dispatchLocks.get(teamID) ?? Promise.resolve()
@@ -272,9 +321,11 @@ export class ParticipantRuntime {
       input.participantID,
       participant.pendingSessionID ?? reservationID("ses", "participant", input.teamID, input.participantID, participant.sessionGeneration ?? 0),
     )
+    const worktreeDirectory = await this.ensureParticipantWorktree(input.teamID, input.participantID)
     const created = await this.context.session.create({
       id: sessionID,
       title: `[${team.name}] ${participant.name}`,
+      ...(worktreeDirectory ? { location: { directory: worktreeDirectory } } : {}),
       ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
       ...(model ? { model } : {}),
     })
@@ -429,9 +480,13 @@ export class ParticipantRuntime {
         task.pendingReviewerSessionID ?? reservationID("ses", "reviewer", input.teamID, task.id, reviewerGeneration),
         messageID ?? reservationID("msg", "reviewer-prompt", input.teamID, task.id, reviewerGeneration),
       )
+      const developerWorktree = task.assigneeID
+        ? await this.ensureParticipantWorktree(input.teamID, task.assigneeID)
+        : undefined
       const created = await this.context.session.create({
         id: reservation.sessionID,
         title: `[${team.name}] Review: ${task.title}`,
+        ...(developerWorktree ? { location: { directory: developerWorktree } } : {}),
         permissions: REVIEWER_SESSION_PERMISSIONS,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),

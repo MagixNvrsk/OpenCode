@@ -128,7 +128,7 @@ describe("ParticipantRuntime", () => {
     const runtime = new ParticipantRuntime(context, teams)
 
     await runtime.cleanupTeamWorktrees(team.id)
-    expect(removals).toEqual([{ directory: "C:/worktrees/developer", force: false }])
+    expect(removals).toEqual([{ projectID: "project_123", directory: "C:/worktrees/developer", force: false }])
     expect((await teams.get(team.id)).participants[0]?.worktreeDirectory).toBeUndefined()
   })
 

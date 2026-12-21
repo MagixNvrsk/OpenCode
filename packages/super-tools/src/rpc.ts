@@ -2,6 +2,7 @@ import { Plugin, Rpc } from "@opencode/plugin"
 import { resolve } from "node:path"
 import { diagnoseTeam } from "./team/diagnostics.js"
 import { classifyExecutionHealth } from "./team/execution-health.js"
+import { classifySessionActivity, classifySessionLookupError } from "./team/session-diagnostics.js"
 import type { ParticipantRuntime } from "./team/participant-runtime.js"
 import type { TeamManager } from "./team/manager.js"
 
@@ -362,12 +363,11 @@ export async function registerSuperToolsRpc(
           const session = await context.session.get({ sessionID })
           busyAt = session.time?.busy
           idleAt = session.time?.idle
-          state = busyAt !== undefined && (idleAt === undefined || busyAt > idleAt) ? "active" : "idle"
+          state = classifySessionActivity(busyAt, idleAt)
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          const missing = /404|not.?found|does not exist|was deleted/i.test(message)
-          state = missing ? "missing" : "unavailable"
-          detail = message
+          const failure = classifySessionLookupError(error)
+          state = failure.state
+          detail = failure.detail
         }
         const execution = owner.execution
         const executionHealth = execution ? classifyExecutionHealth({

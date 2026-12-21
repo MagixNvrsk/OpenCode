@@ -17,6 +17,7 @@ export class ParticipantRuntime {
   private readonly cancellations = new Map<string, Promise<{ interruptedSessions: number; failedTasks: number }>>()
   private readonly dispatchLocks = new Map<string, Promise<void>>()
   private readonly coordinatorStarts = new Map<string, Promise<{ sessionID: string }>>()
+  private readonly sessionStarts = new Map<string, Promise<string>>()
 
   constructor(
     private readonly context: Plugin.Context,
@@ -155,6 +156,24 @@ export class ParticipantRuntime {
   }
 
   async openSession(input: {
+    teamID: string
+    participantID: string
+    sourceSessionID?: string
+  }): Promise<string> {
+    const key = `${input.teamID}:${input.participantID}`
+    const existing = this.sessionStarts.get(key)
+    if (existing) return existing
+
+    const starting = this.openSessionOnce(input)
+    this.sessionStarts.set(key, starting)
+    try {
+      return await starting
+    } finally {
+      if (this.sessionStarts.get(key) === starting) this.sessionStarts.delete(key)
+    }
+  }
+
+  private async openSessionOnce(input: {
     teamID: string
     participantID: string
     sourceSessionID?: string

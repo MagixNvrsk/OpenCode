@@ -40,6 +40,7 @@ The package coordinates independent AI participants through separate OpenCode se
 | `team.create` | Create a team with an iteration limit |
 | `team.list` | List teams |
 | `team.get` | Retrieve a team, tasks, coordinator outcome, and final report |
+| `team.cancel` | Interrupt active Developer, Reviewer, and Coordinator sessions and cancel the team |
 | `participant.add` | Add a participant, role file path, and optional model |
 | `participant.open` | Create or reuse a participant session |
 | `participant.send` | Send role instructions and an assignment |
@@ -92,7 +93,8 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
 - Transcript replay is best-effort: OpenCode `session.context` exposes only messages after the latest compaction boundary. If the required Reviewer/Coordinator decision is absent, malformed, or inaccessible, the plugin safely starts a replacement stage (except a Coordinator escalation that explicitly requires human attention and has no follow-up tasks).
 - Interrupted Developer tasks are made retryable but are not automatically re-executed after restart; active Developer executions continue without duplication.
-- Cancellation propagation, timeout handling, worktree isolation, and UI adapters still need implementation.
+- Team cancellation is exposed through `team.cancel`; active Developer, Reviewer, and Coordinator sessions are interrupted and running tasks are marked retryable/failed before the team is marked cancelled.
+- Pause/resume controls, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 
 ## Next milestones

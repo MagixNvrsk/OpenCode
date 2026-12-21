@@ -3,8 +3,7 @@ import type { Plugin } from "@opencode/plugin"
 import { StateStore } from "../storage/state.js"
 import { TeamManager } from "./manager.js"
 
-function createManager() {
-  const values = new Map<string, unknown>()
+function createManager(values = new Map<string, unknown>()) {
   const storage = {
     get: async (key: string) => values.get(key),
     set: async (key: string, value: unknown) => { values.set(key, value) },
@@ -105,5 +104,64 @@ describe("full team lifecycle", () => {
     await expect(teams.submitTaskResult(team.id, task.id, "Late result"))
       .rejects.toThrow("Cannot submit task results while team is cancelled")
     expect((await teams.getTask(team.id, task.id)).status).toBe("failed")
+  })
+
+  it("reconciles persisted running work after a host restart and is safe to run again", async () => {
+    const durableValues = new Map<string, unknown>()
+    const beforeRestart = createManager(durableValues)
+    const team = await beforeRestart.create({ name: "Restart recovery" })
+    await beforeRestart.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+      sessionID: "developer_session",
+    })
+    const task = await beforeRestart.createTask(team.id, {
+      title: "Interrupted work", description: "Survive a plugin host restart.", assigneeID: "developer",
+    })
+    await beforeRestart.startTask(team.id, task.id)
+
+    // A new manager instance simulates a new plugin process over the same durable storage.
+    const afterRestart = createManager(durableValues)
+    const recovery = await afterRestart.recoverAfterRestart(async () => false)
+    expect(recovery).toMatchObject({ interruptedTasks: 1, preservedTasks: 0 })
+    expect((await afterRestart.get(team.id)).status).toBe("running")
+    expect((await afterRestart.getTask(team.id, task.id)).status).toBe("failed")
+    expect((await afterRestart.getTask(team.id, task.id)).error).toContain("OpenCode restarted")
+
+    const secondPass = await afterRestart.recoverAfterRestart(async () => false)
+    expect(secondPass).toMatchObject({ interruptedTasks: 0, preservedTasks: 0 })
+    expect((await afterRestart.listEvents(team.id)).filter((event) =>
+      event.type === "task.execution_failed" && event.taskID === task.id,
+    )).toHaveLength(1)
+  })
+
+  it("preserves live sessions and reviewer work during restart reconciliation", async () => {
+    const durableValues = new Map<string, unknown>()
+    const beforeRestart = createManager(durableValues)
+    const team = await beforeRestart.create({ name: "Preserve live work" })
+    await beforeRestart.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+      sessionID: "live_developer_session",
+    })
+    await beforeRestart.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const active = await beforeRestart.createTask(team.id, {
+      title: "Still running", description: "The host confirms this session is active.", assigneeID: "developer",
+    })
+    await beforeRestart.startTask(team.id, active.id)
+    const reviewing = await beforeRestart.createTask(team.id, {
+      title: "Awaiting review", description: "Review state must be replayed from its session.",
+    })
+    await beforeRestart.startTask(team.id, reviewing.id)
+    await beforeRestart.submitTaskResult(team.id, reviewing.id, "Implementation evidence")
+    await beforeRestart.attachReviewSession(team.id, reviewing.id, "reviewer", "review_session")
+
+    const afterRestart = createManager(durableValues)
+    const recovery = await afterRestart.recoverAfterRestart(async (sessionID) => sessionID === "live_developer_session")
+    expect(recovery).toMatchObject({ interruptedTasks: 0, preservedTasks: 1 })
+    expect((await afterRestart.getTask(team.id, active.id)).status).toBe("running")
+    expect((await afterRestart.getTask(team.id, reviewing.id))).toMatchObject({
+      status: "review", reviewerSessionID: "review_session", result: "Implementation evidence",
+    })
   })
 })

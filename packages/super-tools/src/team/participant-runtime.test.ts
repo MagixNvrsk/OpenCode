@@ -118,7 +118,7 @@ describe("ParticipantRuntime", () => {
       id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
     })
     await teams.attachParticipantWorktree(team.id, "developer", "C:/worktrees/developer")
-    const removals: Array<{ directory: string; force: boolean }> = []
+    const removals: Array<{ projectID: string; directory: string; force: boolean }> = []
     const context = {
       location: { project: { id: "project_123", canonical: "C:/projects/opencode" } },
       worktree: {
@@ -128,7 +128,7 @@ describe("ParticipantRuntime", () => {
     const runtime = new ParticipantRuntime(context, teams)
 
     await runtime.cleanupTeamWorktrees(team.id)
-    expect(removals).toEqual([{ directory: "C:/worktrees/developer", force: false }])
+    expect(removals).toEqual([{ projectID: "project_123", directory: "C:/worktrees/developer", force: false }])
     expect((await teams.get(team.id)).participants[0]?.worktreeDirectory).toBeUndefined()
   })
 

@@ -3,10 +3,13 @@ import type { Plugin } from "@opencode/plugin"
 import { StateStore } from "../storage/state.js"
 import { TeamManager } from "./manager.js"
 
-function createManager(values = new Map<string, unknown>()) {
+function createManager(
+  values = new Map<string, unknown>(),
+  beforeSet?: (key: string, value: unknown) => void | Promise<void>,
+) {
   const storage = {
     get: async (key: string) => values.get(key),
-    set: async (key: string, value: unknown) => { values.set(key, value) },
+    set: async (key: string, value: unknown) => { await beforeSet?.(key, value); values.set(key, value) },
     remove: async (key: string) => { values.delete(key) },
     scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
       entries: [...values.entries()]
@@ -164,4 +167,57 @@ describe("full team lifecycle", () => {
       status: "review", reviewerSessionID: "review_session", result: "Implementation evidence",
     })
   })
+  it("resumes a partially persisted Coordinator follow-up batch without duplicating tasks", async () => {
+    const values = new Map<string, unknown>()
+    let interrupted = false
+    const teams = createManager(values, (key, value) => {
+      const task = value as { title?: string; origin?: string }
+      if (!interrupted && key.includes(":task_") && task.origin === "coordinator" && task.title === "Second follow-up") {
+        interrupted = true
+        throw new Error("simulated process interruption")
+      }
+    })
+    const team = await teams.create({ name: "Partial Coordinator batch recovery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const original = await teams.createTask(team.id, {
+      title: "Initial delivery", description: "Complete initial scope.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, original.id)
+    await teams.submitTaskResult(team.id, original.id, "Initial work complete.")
+    await teams.reviewTask(team.id, original.id, { reviewerID: "reviewer", approved: true })
+    await teams.attachCoordinatorSession(team.id, "coordinator_session")
+
+    const decision = [
+      { title: "First follow-up", description: "Persist the first task.", acceptanceCriteria: ["First passes."] },
+      { title: "Second follow-up", description: "Persist the second task.", acceptanceCriteria: ["Second passes."] },
+      { title: "Third follow-up", description: "Persist the third task.", acceptanceCriteria: ["Third passes."] },
+    ]
+    await expect(teams.acceptCoordinatorFollowUps(
+      team.id, "coordinator_session", decision, "Three follow-ups remain.",
+    )).rejects.toThrow("simulated process interruption")
+
+    const afterRestart = createManager(values)
+    const persisted = await afterRestart.listTasks(team.id)
+    expect(persisted.filter((task) => task.origin === "coordinator")).toHaveLength(1)
+    expect((await afterRestart.get(team.id)).coordinatorSessionID).toBe("coordinator_session")
+
+    const recovered = await afterRestart.acceptCoordinatorFollowUps(
+      team.id, "coordinator_session", decision, "Three follow-ups remain.",
+    )
+    expect(recovered.map((task) => task.title)).toEqual([
+      "First follow-up", "Second follow-up", "Third follow-up",
+    ])
+    expect(recovered.map((task) => task.coordinatorSessionID))
+      .toEqual(["coordinator_session", "coordinator_session", "coordinator_session"])
+    expect((await afterRestart.listTasks(team.id)).filter((task) => task.origin === "coordinator"))
+      .toHaveLength(3)
+    expect((await afterRestart.get(team.id)).coordinatorSessionID).toBeUndefined()
+  })
+
 })

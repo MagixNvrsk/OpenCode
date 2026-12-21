@@ -10,7 +10,7 @@ type Task = { id: string; title: string; description?: string; status: string; a
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
-function string(value: unknown, key: string): string | undefined {
+function string(value: Record<string, unknown>, key: string): string | undefined {
   const field = value[key]
   return typeof field === "string" ? field : undefined
 }
@@ -20,15 +20,6 @@ function choices<T>(values: unknown, map: (value: Record<string, unknown>) => T 
 function teamChoice(value: Record<string, unknown>): Choice | undefined {
   const id = string(value, "id"), name = string(value, "name"), status = string(value, "status")
   return id && name && status ? { value: id, title: name, description: status } : undefined
-}
-function taskChoice(value: Record<string, unknown>): Choice | undefined {
-  const id = string(value, "id"), title = string(value, "title"), status = string(value, "status")
-  return id && title && status ? { value: id, title, description: status } : undefined
-}
-function participantChoice(value: Record<string, unknown>): Choice | undefined {
-  const id = string(value, "id"), name = string(value, "name"), role = string(value, "role")
-  return id && name && role && (role === "developer" || role === "custom")
-    ? { value: id, title: name, description: role } : undefined
 }
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error) }
 
@@ -160,13 +151,13 @@ const setup: Plugin.Setup<typeof Definition> = (ctx) => {
 
   const openApprovals = async (client: NonNullable<ReturnType<typeof rpc>>, onlyTeamID?: string) => {
     const listed = await client["team.list"]({})
-    const teams = choices(isRecord(listed) ? listed.teams : undefined, teamChoice)
+    const teams = choices(record(listed) ? listed.teams : undefined, teamChoice)
       .filter((item) => !onlyTeamID || item.value === onlyTeamID)
     if (teams.length === 0) { await alert(ctx.t("teams"), ctx.t("noTeams")); return }
     const teamID = onlyTeamID ?? await ctx.dialogs.select({ title: ctx.t("teams"), options: teams })
     if (!teamID) return
     const snapshot = await client["team.get"]({ teamID })
-    const tasks = choices(isRecord(snapshot) ? snapshot.tasks : undefined, (value) => {
+    const tasks = choices(record(snapshot) ? snapshot.tasks : undefined, (value) => {
       if (value.status !== "awaiting_approval") return
       const id = string(value, "id"), title = string(value, "title")
       return id && title ? { value: id, title, description: ctx.t("awaitingApproval") } : undefined
@@ -204,7 +195,7 @@ const setup: Plugin.Setup<typeof Definition> = (ctx) => {
       else if (action === "approvals") await openApprovals(client)
       else {
         const listed = await client["team.list"]({})
-        const teams = choices(isRecord(listed) ? listed.teams : undefined, teamChoice)
+        const teams = choices(record(listed) ? listed.teams : undefined, teamChoice)
         if (!teams.length) { await alert(ctx.t("teams"), ctx.t("noTeams")); return }
         const teamID = await ctx.dialogs.select({ title: ctx.t("openTeam"), options: teams })
         if (teamID) await openTeam(client, teamID)

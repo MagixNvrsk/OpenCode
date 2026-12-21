@@ -700,4 +700,46 @@ describe("TeamManager", () => {
     expect((await manager.blockTask(team.id, task.id, "Iteration limit reached")).status).toBe("blocked")
   })
 
+  it("blocks tasks that cannot progress and fails a fully deadlocked running team", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Deadlock diagnostics" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    const unassigned = await manager.createTask(team.id, {
+      title: "Unassigned root", description: "No owner can execute this.",
+    })
+    const dependent = await manager.createTask(team.id, {
+      title: "Dependent task", description: "Waits for an impossible prerequisite.",
+      assigneeID: "developer", dependsOn: [unassigned.id],
+    })
+    await manager.startTeam(team.id)
+
+    const report = await manager.diagnoseTeam(team.id)
+    expect(report.blockedTaskIDs).toContain(unassigned.id)
+    expect(report.blockedTaskIDs).toContain(dependent.id)
+    expect((await manager.getTask(team.id, unassigned.id)).status).toBe("blocked")
+    expect((await manager.getTask(team.id, dependent.id)).status).toBe("blocked")
+    expect((await manager.get(team.id)).status).toBe("failed")
+    expect((await manager.listEvents(team.id)).some((event) => event.type === "team.deadlocked")).toBe(true)
+  })
+
+  it("keeps a team running when a valid ready task can still progress", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Recoverable diagnostics" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    const task = await manager.createTask(team.id, {
+      title: "Runnable task", description: "Can be scheduled.", assigneeID: "developer",
+    })
+    await manager.startTeam(team.id)
+
+    const report = await manager.diagnoseTeam(team.id)
+    expect(report.retryableTaskIDs).toContain(task.id)
+    expect(report.canProgress).toBe(true)
+    expect((await manager.get(team.id)).status).toBe("running")
+    expect((await manager.getTask(team.id, task.id)).status).toBe("pending")
+  })
+
 })

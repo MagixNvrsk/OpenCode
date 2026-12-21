@@ -16,6 +16,7 @@ export class ParticipantRuntime {
   private readonly scheduling = new Map<string, Promise<string[]>>()
   private readonly cancellations = new Map<string, Promise<{ interruptedSessions: number; failedTasks: number }>>()
   private readonly dispatchLocks = new Map<string, Promise<void>>()
+  private readonly coordinatorStarts = new Map<string, Promise<{ sessionID: string }>>()
 
   constructor(
     private readonly context: Plugin.Context,
@@ -311,6 +312,24 @@ export class ParticipantRuntime {
   }
 
   async executeCoordinator(input: {
+    teamID: string
+    sourceSessionID?: string
+  }): Promise<{ sessionID: string }> {
+    const existing = this.coordinatorStarts.get(input.teamID)
+    if (existing) return existing
+
+    const starting = this.executeCoordinatorOnce(input)
+    this.coordinatorStarts.set(input.teamID, starting)
+    try {
+      return await starting
+    } finally {
+      if (this.coordinatorStarts.get(input.teamID) === starting) {
+        this.coordinatorStarts.delete(input.teamID)
+      }
+    }
+  }
+
+  private async executeCoordinatorOnce(input: {
     teamID: string
     sourceSessionID?: string
   }): Promise<{ sessionID: string }> {

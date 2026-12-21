@@ -231,6 +231,10 @@ export async function registerSuperToolsRpc(
       const input = raw as TeamIDArgs
       return { team: await teams.get(input.teamID), tasks: await teams.listTasks(input.teamID) }
     },
+    "team.diagnose": async (raw) => {
+      const input = raw as TeamIDArgs
+      return teams.diagnoseTeam(input.teamID)
+    },
     "participant.add": async (raw) => {
       const input = raw as ParticipantAddArgs
       return teams.addParticipant(input.teamID, {

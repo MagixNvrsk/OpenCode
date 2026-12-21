@@ -4,6 +4,7 @@ import { parseCoordinatorDecision } from "./coordinator-decision.js"
 import type { ParticipantRuntime } from "./participant-runtime.js"
 import type { TeamManager } from "./manager.js"
 import { isSessionExecutionActive } from "./session-activity.js"
+import { classifyExecutionHealth } from "./execution-health.js"
 import { extractSessionAssistantText } from "./session-transcript.js"
 
 type ExecutionMode =
@@ -40,10 +41,15 @@ export function monitorParticipantSessions(
   context: Pick<Plugin.Context, "event" | "session">,
   teams: TeamManager,
   participants: ParticipantRuntime,
+  options: { watchdogIntervalMs?: number; now?: () => number } = {},
 ): () => void {
   const controller = new AbortController()
   const buffers = new Map<string, Map<string, { created: number; ordinal: number; text: string }>>()
   const modes = new Map<string, ExecutionMode>()
+  const staleReported = new Set<string>()
+  const now = options.now ?? Date.now
+  let watchdogTimer: ReturnType<typeof setInterval> | undefined
+  let watchdogRunning = false
 
   void (async () => {
     try {
@@ -129,6 +135,171 @@ export function monitorParticipantSessions(
         yield* { [Symbol.asyncIterator]: () => eventIterator }
       }
 
+      const inspectExecutions = async () => {
+        if (watchdogRunning || controller.signal.aborted) return
+        watchdogRunning = true
+        try {
+          for (const team of await teams.list()) {
+            if (team.status !== "running") continue
+            const tasks = await teams.listTasks(team.id)
+            for (const task of tasks) {
+              const stage = task.status === "running" ? "developer" : task.status === "review" ? "reviewer" : undefined
+              if (!stage) continue
+              const participant = stage === "developer"
+                ? team.participants.find((item) => item.id === task.assigneeID)
+                : undefined
+              const sessionID = stage === "developer" ? participant?.sessionID : task.reviewerSessionID
+              const startedAt = stage === "developer" ? task.startedAt : task.reviewerStartedAt
+              if (!sessionID || startedAt === undefined) continue
+              const health = classifyExecutionHealth({
+                startedAt,
+                heartbeatAt: stage === "developer" ? task.heartbeatAt : task.reviewerHeartbeatAt,
+                now: now(),
+                executionTimeoutMs: team.executionTimeoutMs ?? 30 * 60 * 1000,
+                heartbeatTimeoutMs: team.heartbeatTimeoutMs ?? 5 * 60 * 1000,
+              })
+              if (health === "healthy") {
+                staleReported.delete(sessionID)
+                continue
+              }
+              let active = false
+              try {
+                const session = await context.session.get({ sessionID })
+                active = isSessionExecutionActive(session.time)
+              } catch {
+                active = false
+              }
+              if (health === "heartbeat_stale" && active) {
+                if (!staleReported.has(sessionID)) {
+                  staleReported.add(sessionID)
+                  await teams.recordEvent(team.id, "execution.heartbeat_stale", {
+                    taskID: task.id,
+                    stage,
+                    sessionID,
+                    heartbeatAt: stage === "developer"
+                      ? task.heartbeatAt ?? startedAt
+                      : task.reviewerHeartbeatAt ?? startedAt,
+                  }, task.id)
+                }
+                continue
+              }
+
+              staleReported.delete(sessionID)
+              if (active) {
+                try {
+                  await context.session.interrupt({ sessionID })
+                } catch (error) {
+                  await teams.recordEvent(team.id, "execution.timeout_interrupt_failed", {
+                    taskID: task.id,
+                    stage,
+                    sessionID,
+                    error: error instanceof Error ? error.message : String(error),
+                  }, task.id)
+                }
+              }
+              modes.delete(sessionID)
+              buffers.delete(sessionID)
+
+              if (stage === "developer") {
+                const current = await teams.getTask(team.id, task.id)
+                if (current.status !== "running") continue
+                const reason = health === "timed_out"
+                  ? "Developer execution exceeded its configured hard timeout"
+                  : "Developer session became inactive before returning a result"
+                await teams.failTask(team.id, task.id, reason)
+                await teams.recordEvent(team.id, "task.execution_recovered", {
+                  taskID: task.id, sessionID, reason, attempts: current.attempts,
+                }, task.id)
+                if (current.attempts < team.iterationLimit) {
+                  await participants.startReadyTasks({ teamID: team.id, sourceSessionID: sessionID })
+                } else {
+                  await teams.diagnoseTeam(team.id)
+                }
+              } else {
+                const current = await teams.getTask(team.id, task.id)
+                if (current.status !== "review" || current.reviewerSessionID !== sessionID) continue
+                await teams.recordEvent(team.id, "task.review_execution_recovered", {
+                  taskID: task.id,
+                  reviewerID: task.reviewerID,
+                  reviewerSessionID: sessionID,
+                  reason: health === "timed_out" ? "reviewer_execution_timeout" : "reviewer_session_inactive",
+                }, task.id)
+                try {
+                  await participants.executeReview({ teamID: team.id, taskID: task.id })
+                } catch (error) {
+                  await teams.recordEvent(team.id, "task.review_recovery_failed", {
+                    taskID: task.id,
+                    error: error instanceof Error ? error.message : String(error),
+                  }, task.id)
+                }
+              }
+            }
+
+            if (team.coordinatorSessionID && team.coordinatorStartedAt !== undefined) {
+              const sessionID = team.coordinatorSessionID
+              const health = classifyExecutionHealth({
+                startedAt: team.coordinatorStartedAt,
+                heartbeatAt: team.coordinatorHeartbeatAt,
+                now: now(),
+                executionTimeoutMs: team.executionTimeoutMs ?? 30 * 60 * 1000,
+                heartbeatTimeoutMs: team.heartbeatTimeoutMs ?? 5 * 60 * 1000,
+              })
+              if (health === "healthy") {
+                staleReported.delete(sessionID)
+                continue
+              }
+              let active = false
+              try {
+                const session = await context.session.get({ sessionID })
+                active = isSessionExecutionActive(session.time)
+              } catch {
+                active = false
+              }
+              if (health === "heartbeat_stale" && active) {
+                if (!staleReported.has(sessionID)) {
+                  staleReported.add(sessionID)
+                  await teams.recordEvent(team.id, "execution.heartbeat_stale", {
+                    stage: "coordinator",
+                    sessionID,
+                    heartbeatAt: team.coordinatorHeartbeatAt ?? team.coordinatorStartedAt,
+                  })
+                }
+                continue
+              }
+              staleReported.delete(sessionID)
+              if (active) {
+                try {
+                  await context.session.interrupt({ sessionID })
+                } catch (error) {
+                  await teams.recordEvent(team.id, "execution.timeout_interrupt_failed", {
+                    stage: "coordinator",
+                    sessionID,
+                    error: error instanceof Error ? error.message : String(error),
+                  })
+                }
+              }
+              modes.delete(sessionID)
+              buffers.delete(sessionID)
+              await teams.releaseCoordinatorSession(team.id, sessionID, "execution_timeout_or_inactive")
+              await teams.recordEvent(team.id, "team.coordinator_execution_recovered", {
+                sessionID,
+                reason: health === "timed_out" ? "coordinator_execution_timeout" : "coordinator_session_inactive",
+              })
+              try {
+                await participants.executeCoordinator({ teamID: team.id })
+              } catch (error) {
+                await teams.recordEvent(team.id, "team.coordinator_recovery_failed", {
+                  error: error instanceof Error ? error.message : String(error),
+                })
+              }
+            }
+          }
+        } finally {
+          watchdogRunning = false
+        }
+      }
+      watchdogTimer = setInterval(() => { void inspectExecutions() }, options.watchdogIntervalMs ?? 15_000)
+
       for await (const event of seededEvents()) {
         if (controller.signal.aborted) break
 
@@ -138,6 +309,7 @@ export function monitorParticipantSessions(
           if (active) {
             modes.set(sessionID, { kind: "task", teamID: active.teamID, taskID: active.task.id })
             buffers.set(sessionID, new Map())
+            await teams.recordTaskHeartbeat(active.teamID, active.task.id, "developer", sessionID)
             continue
           }
           const review = await teams.findReviewTaskBySession(sessionID)
@@ -149,12 +321,14 @@ export function monitorParticipantSessions(
               reviewerID: review.reviewerID,
             })
             buffers.set(sessionID, new Map())
+            await teams.recordTaskHeartbeat(review.teamID, review.task.id, "reviewer", sessionID)
             continue
           }
           const coordinator = await teams.findCoordinatorTeamBySession(sessionID)
           if (coordinator) {
             modes.set(sessionID, { kind: "coordinator", teamID: coordinator.id })
             buffers.set(sessionID, new Map())
+            await teams.recordCoordinatorHeartbeat(coordinator.id, sessionID)
           } else {
             modes.delete(sessionID)
             buffers.delete(sessionID)
@@ -163,6 +337,11 @@ export function monitorParticipantSessions(
         }
 
         if (event.type === "session.text.started") {
+          const mode = modes.get(event.data.sessionID)
+          if (mode?.kind === "task") await teams.recordTaskHeartbeat(mode.teamID, mode.taskID, "developer", event.data.sessionID)
+          else if (mode?.kind === "review") await teams.recordTaskHeartbeat(mode.teamID, mode.taskID, "reviewer", event.data.sessionID)
+          else if (mode?.kind === "coordinator") await teams.recordCoordinatorHeartbeat(mode.teamID, event.data.sessionID)
+          staleReported.delete(event.data.sessionID)
           if (!buffers.has(event.data.sessionID)) continue
           const buffer = buffers.get(event.data.sessionID) ?? new Map()
           const key = `text:${event.data.assistantMessageID}:${event.data.ordinal}`
@@ -176,6 +355,11 @@ export function monitorParticipantSessions(
         }
 
         if (event.type === "session.text.ended") {
+          const mode = modes.get(event.data.sessionID)
+          if (mode?.kind === "task") await teams.recordTaskHeartbeat(mode.teamID, mode.taskID, "developer", event.data.sessionID)
+          else if (mode?.kind === "review") await teams.recordTaskHeartbeat(mode.teamID, mode.taskID, "reviewer", event.data.sessionID)
+          else if (mode?.kind === "coordinator") await teams.recordCoordinatorHeartbeat(mode.teamID, event.data.sessionID)
+          staleReported.delete(event.data.sessionID)
           if (!buffers.has(event.data.sessionID)) continue
           const buffer = buffers.get(event.data.sessionID) ?? new Map()
           const key = `text:${event.data.assistantMessageID}:${event.data.ordinal}`
@@ -257,7 +441,7 @@ export function monitorParticipantSessions(
                   ? ["Unresolved items:", ...decision.unresolvedItems.map((item) => `- ${item}`)]
                   : []),
               ].join("\n\n")
-              await teams.recordCoordinatorOutcome(mode.teamID, decision.outcome, report)
+              await teams.recordCoordinatorOutcome(mode.teamID, decision.outcome, report, sessionID)
               if (decision.outcome === "needs_attention" && decision.followUpTasks.length > 0) {
                 const created = await teams.acceptCoordinatorFollowUps(
                   mode.teamID,
@@ -303,6 +487,7 @@ export function monitorParticipantSessions(
               reviewerID: mode.reviewerID,
               approved: decision.approved,
               feedback: decision.feedback,
+              expectedSessionID: sessionID,
             })
             if (decision.approved) {
               if (reviewed.origin !== "coordinator") {
@@ -406,5 +591,8 @@ export function monitorParticipantSessions(
     }
   })()
 
-  return () => controller.abort()
+  return () => {
+    if (watchdogTimer) clearInterval(watchdogTimer)
+    controller.abort()
+  }
 }

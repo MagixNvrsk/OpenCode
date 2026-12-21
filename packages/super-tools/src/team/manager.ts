@@ -434,14 +434,16 @@ export class TeamManager {
   private async attachCoordinatorSessionUnlocked(teamID: string, sessionID: string, messageID: string): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot start coordinator while team is ${team.status}`)
-    if (team.coordinatorSessionID) throw new Error("A coordinator session is already assigned to this team")
+    if (team.coordinatorSessionID && team.coordinatorSessionID !== sessionID) {
+      throw new Error("A coordinator session is already assigned to this team")
+    }
     const now = Date.now()
     const updated = {
       ...team,
       coordinatorSessionID: sessionID,
       coordinatorMessageID: messageID,
-      coordinatorStartedAt: now,
-      coordinatorHeartbeatAt: now,
+      coordinatorStartedAt: team.coordinatorStartedAt ?? now,
+      coordinatorHeartbeatAt: team.coordinatorHeartbeatAt ?? now,
       updatedAt: now,
     }
     await this.store.saveTeam(updated)
@@ -624,6 +626,9 @@ export class TeamManager {
     if (task.status !== "review") throw new Error(`Cannot attach a reviewer session to a task in ${task.status} state`)
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot attach a reviewer session while team is ${team.status}`)
+    if (task.reviewerSessionID && task.reviewerSessionID !== sessionID) {
+      throw new Error("A different reviewer session is already assigned to this task")
+    }
     const reviewer = team.participants.find((item) => item.id === reviewerID && item.role === "reviewer")
     if (!reviewer) throw new Error("Only a reviewer participant can own a review session")
     const now = Date.now()
@@ -632,8 +637,8 @@ export class TeamManager {
       reviewerID,
       reviewerSessionID: sessionID,
       reviewerMessageID: messageID,
-      reviewerStartedAt: now,
-      reviewerHeartbeatAt: now,
+      reviewerStartedAt: task.reviewerStartedAt ?? now,
+      reviewerHeartbeatAt: task.reviewerHeartbeatAt ?? now,
       updatedAt: now,
     }
     await this.store.saveTask(updated)
@@ -944,6 +949,10 @@ export class TeamManager {
       ...task,
       status: input.approved ? "completed" : "ready",
       review: { approved: input.approved, feedback, reviewedAt: now },
+      reviewerSessionID: undefined,
+      reviewerMessageID: undefined,
+      reviewerStartedAt: undefined,
+      reviewerHeartbeatAt: undefined,
       finishedAt: input.approved ? now : undefined,
       updatedAt: now,
     }

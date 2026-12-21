@@ -139,13 +139,34 @@ export class TeamManager {
       const updated = {
         ...team,
         participants: team.participants.map((item) =>
-          item.id === participantID ? { ...item, sessionID } : item,
+          item.id === participantID ? { ...item, sessionID, pendingSessionID: undefined } : item,
         ),
         updatedAt: Date.now(),
       }
       await this.store.saveTeam(updated)
       await this.event(teamID, "participant.session_attached", { participantID, sessionID })
       return updated
+    })
+  }
+
+  /** Persist the OpenCode ID before creating the session. Repeated reservations return the same ID. */
+  async reserveParticipantSession(teamID: string, participantID: string, sessionID: string): Promise<string> {
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      const participant = team.participants.find((item) => item.id === participantID)
+      if (!participant) throw new Error(`Participant not found: ${participantID}`)
+      if (participant.sessionID) return participant.sessionID
+      if (participant.pendingSessionID) return participant.pendingSessionID
+      const updated = {
+        ...team,
+        participants: team.participants.map((item) =>
+          item.id === participantID ? { ...item, pendingSessionID: sessionID } : item,
+        ),
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTeam(updated)
+      await this.event(teamID, "participant.session_reserved", { participantID, sessionID })
+      return sessionID
     })
   }
 

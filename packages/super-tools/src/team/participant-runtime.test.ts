@@ -841,7 +841,6 @@ describe("ParticipantRuntime", () => {
       { action: "read", resource: "*", effect: "allow" },
       { action: "glob", resource: "*", effect: "allow" },
       { action: "grep", resource: "*", effect: "allow" },
-      { action: "skill", resource: "*", effect: "allow" },
     ])
   })
 

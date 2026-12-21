@@ -441,6 +441,9 @@ export class ParticipantRuntime {
       await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, sessionID, messageID)
     }
 
+    // Reapply the policy on every run, including sessions persisted by older plugin versions.
+    await this.context.session.update({ sessionID, permissions: REVIEWER_SESSION_PERMISSIONS })
+
     const instructions = await this.loadInstructions(reviewer.soulPath)
     const reviewPrompt = [
       `You are reviewer ${reviewer.name} in team "${team.name}".`,

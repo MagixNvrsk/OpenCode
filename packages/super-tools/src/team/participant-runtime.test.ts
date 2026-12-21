@@ -727,4 +727,53 @@ describe("ParticipantRuntime", () => {
     expect(promptIDs[1]).toBe(second.coordinatorMessageID ?? "")
   })
 
+
+  it("reuses the same Developer session and message ID after an ambiguous prompt failure", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Developer ambiguous delivery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Retryable task", description: "Dispatch this assignment exactly once by message ID.",
+      assigneeID: "developer",
+    })
+
+    let createCalls = 0
+    let promptCalls = 0
+    const promptIDs: string[] = []
+    const context = {
+      session: {
+        create: async () => ({ id: `developer_session_${++createCalls}` }),
+        get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        prompt: async ({ id }: { id?: string }) => {
+          promptCalls++
+          promptIDs.push(id ?? "")
+          if (promptCalls === 1) throw new Error("Connection lost after prompt acceptance")
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await expect(runtime.executeTask({
+      teamID: team.id, taskID: task.id,
+    })).rejects.toThrow("Connection lost")
+
+    const interrupted = await teams.getTask(team.id, task.id)
+    expect(interrupted.status).toBe("failed")
+    expect(interrupted.dispatchMessageID).toMatch(/^msg_/)
+    expect(interrupted.attempts).toBe(1)
+
+    await runtime.executeTask({ teamID: team.id, taskID: task.id })
+
+    const recovered = await teams.getTask(team.id, task.id)
+    expect(createCalls).toBe(1)
+    expect(promptCalls).toBe(2)
+    expect(promptIDs[1]).toBe(promptIDs[0])
+    expect(recovered.status).toBe("running")
+    expect(recovered.dispatchMessageID).toBe(promptIDs[0])
+    expect(recovered.attempts).toBe(2)
+  })
+
 })

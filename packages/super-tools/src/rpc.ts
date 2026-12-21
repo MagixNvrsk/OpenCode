@@ -336,8 +336,7 @@ export async function registerSuperToolsRpc(
       const remaining = await teams.listTasks(input.teamID)
       let coordinatorStarted = false
       if (latestTeam.status === "running" && remaining.length > 0 &&
-        remaining.every((item) => item.status === "completed") && !latestTeam.coordinatorSessionID &&
-        latestTeam.status !== "completed") {
+        remaining.every((item) => item.status === "completed") && !latestTeam.coordinatorSessionID) {
         await participants.executeCoordinator({ teamID: input.teamID })
         coordinatorStarted = true
       }

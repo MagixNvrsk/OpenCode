@@ -455,8 +455,12 @@ export class TeamManager {
 
   async submitTaskResult(teamID: string, taskID: string, result: string): Promise<TaskRecord> {
     assertNonEmpty(result, "Task result")
+    const team = await this.get(teamID)
+    if (team.status !== "running") throw new Error(`Cannot submit task results while team is ${team.status}`)
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "running") throw new Error(`Cannot submit a result for a task in ${task.status} state`)
+    const currentTeam = await this.get(teamID)
+    if (currentTeam.status !== "running") throw new Error(`Cannot submit task results while team is ${currentTeam.status}`)
     const now = Date.now()
     const updated: TaskRecord = {
       ...task,
@@ -474,12 +478,15 @@ export class TeamManager {
     taskID: string,
     input: { reviewerID: string; approved: boolean; feedback?: string; expectedSessionID?: string },
   ): Promise<TaskRecord> {
+    const team = await this.get(teamID)
+    if (team.status !== "running") throw new Error(`Cannot review tasks while team is ${team.status}`)
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot review a task in ${task.status} state`)
     if (input.expectedSessionID && task.reviewerSessionID !== input.expectedSessionID) {
       throw new Error("Reviewer session is no longer assigned to this task")
     }
-    const team = await this.get(teamID)
+    const currentTeam = await this.get(teamID)
+    if (currentTeam.status !== "running") throw new Error(`Cannot review tasks while team is ${currentTeam.status}`)
     const reviewer = team.participants.find((item) => item.id === input.reviewerID)
     if (!reviewer || reviewer.role !== "reviewer") throw new Error("Only a reviewer participant can review tasks")
     const now = Date.now()

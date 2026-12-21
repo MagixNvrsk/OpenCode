@@ -957,4 +957,47 @@ describe("ParticipantRuntime", () => {
     expect(recovered.attempts).toBe(2)
   })
 
+
+  it("uses the same deterministic reservation across independent managers sharing storage", async () => {
+    const storage = createSharedStorage()
+    const teamsA = createManager(storage)
+    const team = await teamsA.create({ name: "Cross-manager reservation" })
+    await teamsA.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    const teamsB = createManager(storage)
+    const sessions = new Map<string, { id: string }>()
+    let createCalls = 0
+    const context = {
+      session: {
+        create: async ({ id }: { id?: string }) => {
+          if (!id) throw new Error("Expected deterministic session ID")
+          createCalls++
+          const existing = sessions.get(id)
+          if (existing) return existing
+          const session = { id }
+          sessions.set(id, session)
+          return session
+        },
+        get: async ({ sessionID }: { sessionID: string }) => {
+          const session = sessions.get(sessionID)
+          if (!session) throw new Error("Session not found")
+          return session
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtimeA = new ParticipantRuntime(context, teamsA)
+    const runtimeB = new ParticipantRuntime(context, teamsB)
+
+    const [sessionA, sessionB] = await Promise.all([
+      runtimeA.openSession({ teamID: team.id, participantID: "developer" }),
+      runtimeB.openSession({ teamID: team.id, participantID: "developer" }),
+    ])
+
+    expect(sessionA).toBe(sessionB)
+    expect(sessions.size).toBe(1)
+    expect(createCalls).toBeGreaterThanOrEqual(1)
+    expect((await teamsA.get(team.id)).participants[0].sessionID).toBe(sessionA)
+  })
+
 })

@@ -21,6 +21,7 @@ const teamCreateInput = {
     iterationLimit: { type: "integer", minimum: 1, maximum: 50 },
     executionTimeoutMs: { type: "integer", minimum: 1000, maximum: 86400000 },
     heartbeatTimeoutMs: { type: "integer", minimum: 1000, maximum: 86400000 },
+    worktreeIsolation: { type: "boolean" },
   },
   required: ["name"],
   additionalProperties: false,
@@ -29,6 +30,16 @@ const teamCreateInput = {
 const teamIdInput = {
   type: "object",
   properties: { teamID: { type: "string", minLength: 1 } },
+  required: ["teamID"],
+  additionalProperties: false,
+} as const
+
+const teamWorktreeCleanupInput = {
+  type: "object",
+  properties: {
+    teamID: { type: "string", minLength: 1 },
+    force: { type: "boolean" },
+  },
   required: ["teamID"],
   additionalProperties: false,
 } as const
@@ -186,6 +197,7 @@ const definition = Rpc.define({
     "team.cancel": { input: teamIdInput, output: jsonObject },
     "team.pause": { input: teamIdInput, output: jsonObject },
     "team.resume": { input: teamIdInput, output: jsonObject },
+    "team.cleanup_worktrees": { input: teamWorktreeCleanupInput, output: jsonObject },
     "participant.add": { input: participantAddInput, output: jsonObject },
     "task.create": { input: taskCreateInput, output: jsonObject },
     "task.assign": { input: taskAssignInput, output: jsonObject },
@@ -206,8 +218,10 @@ type TeamCreateArgs = {
   iterationLimit?: number
   executionTimeoutMs?: number
   heartbeatTimeoutMs?: number
+  worktreeIsolation?: boolean
 }
 type TeamIDArgs = { teamID: string }
+type TeamWorktreeCleanupArgs = TeamIDArgs & { force?: boolean }
 type ParticipantAddArgs = {
   teamID: string
   id: string
@@ -259,6 +273,10 @@ export async function registerSuperToolsRpc(
     "team.pause": async (raw) => {
       const input = raw as TeamIDArgs
       return { team: await teams.pauseTeam(input.teamID) }
+    },
+    "team.cleanup_worktrees": async (raw) => {
+      const input = raw as TeamWorktreeCleanupArgs
+      return { removed: await participants.cleanupTeamWorktrees(input.teamID, input.force ?? false) }
     },
     "team.resume": async (raw) => {
       const input = raw as TeamIDArgs

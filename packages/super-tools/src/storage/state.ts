@@ -44,6 +44,8 @@ export interface TaskRecord {
   dependsOn: string[]
   acceptanceCriteria: string[]
   attempts: number
+  /** Stable OpenCode message ID reused when delivery outcome is ambiguous across restarts. */
+  dispatchMessageID?: string
   result?: string
   error?: string
   review?: { approved: boolean; feedback: string; reviewedAt: number }

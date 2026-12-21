@@ -149,7 +149,7 @@ export function monitorParticipantSessions(
                 ? team.participants.find((item) => item.id === task.assigneeID)
                 : undefined
               const sessionID = stage === "developer" ? participant?.sessionID : task.reviewerSessionID
-              const startedAt = stage === "developer" ? task.startedAt : task.reviewerStartedAt
+              const startedAt = stage === "developer" ? task.startedAt : task.reviewerStartedAt ?? task.updatedAt
               if (!sessionID || startedAt === undefined) continue
               const health = classifyExecutionHealth({
                 startedAt,
@@ -163,11 +163,18 @@ export function monitorParticipantSessions(
                 continue
               }
               let active = false
+              let probeFailed = false
               try {
                 const session = await context.session.get({ sessionID })
                 active = isSessionExecutionActive(session.time)
               } catch {
-                active = false
+                probeFailed = true
+              }
+              if (health === "heartbeat_stale" && probeFailed) {
+                await teams.recordEvent(team.id, "execution.liveness_probe_failed", {
+                  taskID: task.id, stage, sessionID,
+                }, task.id)
+                continue
               }
               if (health === "heartbeat_stale" && active) {
                 if (!staleReported.has(sessionID)) {
@@ -185,7 +192,7 @@ export function monitorParticipantSessions(
               }
 
               staleReported.delete(sessionID)
-              if (active) {
+              if (active || probeFailed) {
                 try {
                   await context.session.interrupt({ sessionID })
                 } catch (error) {
@@ -235,10 +242,10 @@ export function monitorParticipantSessions(
               }
             }
 
-            if (team.coordinatorSessionID && team.coordinatorStartedAt !== undefined) {
+            if (team.coordinatorSessionID) {
               const sessionID = team.coordinatorSessionID
               const health = classifyExecutionHealth({
-                startedAt: team.coordinatorStartedAt,
+                startedAt: team.coordinatorStartedAt ?? team.updatedAt,
                 heartbeatAt: team.coordinatorHeartbeatAt,
                 now: now(),
                 executionTimeoutMs: team.executionTimeoutMs ?? 30 * 60 * 1000,
@@ -249,11 +256,18 @@ export function monitorParticipantSessions(
                 continue
               }
               let active = false
+              let probeFailed = false
               try {
                 const session = await context.session.get({ sessionID })
                 active = isSessionExecutionActive(session.time)
               } catch {
-                active = false
+                probeFailed = true
+              }
+              if (health === "heartbeat_stale" && probeFailed) {
+                await teams.recordEvent(team.id, "execution.liveness_probe_failed", {
+                  stage: "coordinator", sessionID,
+                })
+                continue
               }
               if (health === "heartbeat_stale" && active) {
                 if (!staleReported.has(sessionID)) {

@@ -13,6 +13,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
 - One OpenCode session per developer participant, with explicit or inherited model selection.
 - Optional Git Worktree isolation (`team.create: worktreeIsolation: true`): each Developer/custom participant receives a persistent, dedicated Worktree; its session and the task-bound Reviewer session run in that same directory. Different participants do not share a working tree.
+- Worktree cleanup is exposed as `team.cleanup_worktrees`: it is blocked while the team is running or any task is running, under review, or awaiting human approval; dirty worktrees are preserved unless `force: true` is explicitly supplied. Cleanup reconciles Git's worktree inventory first, so retries can clear stale persisted references after an ambiguous successful removal.
 - Task delivery through `context.session.prompt`.
 - Idempotent prompt delivery for Developer, Reviewer, and Coordinator: persist each OpenCode session ID and stable message ID before dispatch, then reuse the same pair after ambiguous transport failures or restarts. A new message ID is issued only after the prior session is confirmed missing or its execution reaches a terminal failure.
 - Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
@@ -54,6 +55,7 @@ The package coordinates independent AI participants through separate OpenCode se
 | `team.cancel` | Interrupt active Developer, Reviewer, and Coordinator sessions and cancel the team |
 | `team.pause` | Pause a running team only at a safe checkpoint with no running/review task or active Coordinator session |
 | `team.resume` | Resume a paused team by returning it to the running state |
+| `team.cleanup_worktrees` | Remove registered participant worktrees after execution stops; pass `force: true` to remove dirty worktrees |
 | `participant.add` | Add a participant, role file path, and optional model |
 | `participant.open` | Create or reuse a participant session |
 | `participant.send` | Send role instructions and an assignment |

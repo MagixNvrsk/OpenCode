@@ -291,7 +291,7 @@ export class ParticipantRuntime {
     })
     const participant = this.requireParticipant((await this.teams.get(input.teamID)).participants, task.assigneeID)
     const instructions = input.instructions?.trim() || await this.loadInstructions(participant.soulPath)
-    await this.teams.startTask(input.teamID, input.taskID)
+    const startedTask = await this.teams.startTask(input.teamID, input.taskID)
     const assignment = [
       `Task: ${task.title}`,
       task.description,
@@ -310,6 +310,7 @@ export class ParticipantRuntime {
         sessionID,
         instructions,
         task: assignment,
+        messageID: startedTask.dispatchMessageID,
       })
       return { sessionID, taskID: task.id }
     } catch (error) {
@@ -317,6 +318,7 @@ export class ParticipantRuntime {
         input.teamID,
         task.id,
         error instanceof Error ? error.message : String(error),
+        { preserveDispatchMessageID: true },
       )
       throw error
     }
@@ -512,6 +514,7 @@ export class ParticipantRuntime {
     sessionID?: string
     instructions: string
     task: string
+    messageID?: string
   }): Promise<{ sessionID: string }> {
     if (!input.instructions.trim()) throw new Error("Participant instructions must not be empty")
     if (!input.task.trim()) throw new Error("Task text must not be empty")
@@ -534,12 +537,12 @@ export class ParticipantRuntime {
       "When finished, report what you changed or concluded, checks actually performed, and any unresolved risks.",
     ].join("\n")
 
-    await this.dispatchPrompt(input.teamID, sessionID, prompt)
+    await this.dispatchPrompt(input.teamID, sessionID, prompt, input.messageID)
 
     return { sessionID }
   }
 
-  private async dispatchPrompt(teamID: string, sessionID: string, text: string): Promise<void> {
+  private async dispatchPrompt(teamID: string, sessionID: string, text: string, messageID?: string): Promise<void> {
     const { promptPromise } = await this.withDispatchLock(teamID, async () => {
       const team = await this.teams.get(teamID)
       if (team.status !== "running") {
@@ -550,6 +553,7 @@ export class ParticipantRuntime {
         // the running session without waiting for the model to finish.
         promptPromise: this.context.session.prompt({
           sessionID,
+          ...(messageID ? { id: messageID } : {}),
           text,
           delivery: "steer",
           resume: true,

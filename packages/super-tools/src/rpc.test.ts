@@ -17,7 +17,8 @@ function createHarness(sessionLookup: (sessionID: string) => Promise<{ time?: { 
         .map(([key, value]) => ({ key, value })),
     }),
   } as unknown as Plugin.Context["storage"]
-  const teams = new TeamManager(new StateStore(storage))
+  const store = new StateStore(storage)
+  const teams = new TeamManager(store)
   let methods: Record<string, (input: unknown) => Promise<unknown>> = {}
   const context = {
     rpc: {
@@ -34,6 +35,7 @@ function createHarness(sessionLookup: (sessionID: string) => Promise<{ time?: { 
 
   return {
     teams,
+    store,
     inspect: async (teamID: string) => {
       await registerSuperToolsRpc(context, teams, {} as never)
       return methods["team.inspect"]!({ teamID })
@@ -138,7 +140,6 @@ describe("team.inspect RPC integration", () => {
       soulPath: "agents/developer/soul.md",
     })
     const current = await harness.teams.get(team.id)
-    await harness.teams["store" as never]
     const updated = {
       ...current,
       participants: current.participants.map((participant) => ({
@@ -147,8 +148,7 @@ describe("team.inspect RPC integration", () => {
       pendingCoordinatorSessionID: "pending_coordinator_session",
     }
     // Persist reservation-shaped state exactly as it exists during interrupted session creation.
-    const managerStore = (harness.teams as unknown as { store: StateStore }).store
-    await managerStore.saveTeam(updated)
+    await harness.store.saveTeam(updated)
 
     const result = await harness.inspect(team.id) as {
       sessions: Array<{ sessionID: string; reservation?: string }>

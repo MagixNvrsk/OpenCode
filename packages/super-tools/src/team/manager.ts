@@ -732,6 +732,10 @@ export class TeamManager {
   }
 
   async failTask(teamID: string, taskID: string, error: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.failTaskUnlocked(teamID, taskID, error))
+  }
+
+  private async failTaskUnlocked(teamID: string, taskID: string, error: string): Promise<TaskRecord> {
     assertNonEmpty(error, "Task error")
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "running") return task
@@ -749,6 +753,10 @@ export class TeamManager {
   }
 
   async submitTaskResult(teamID: string, taskID: string, result: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.submitTaskResultUnlocked(teamID, taskID, result))
+  }
+
+  private async submitTaskResultUnlocked(teamID: string, taskID: string, result: string): Promise<TaskRecord> {
     assertNonEmpty(result, "Task result")
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot submit task results while team is ${team.status}`)
@@ -769,6 +777,14 @@ export class TeamManager {
   }
 
   async reviewTask(
+    teamID: string,
+    taskID: string,
+    input: { reviewerID: string; approved: boolean; feedback?: string; expectedSessionID?: string },
+  ): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.reviewTaskUnlocked(teamID, taskID, input))
+  }
+
+  private async reviewTaskUnlocked(
     teamID: string,
     taskID: string,
     input: { reviewerID: string; approved: boolean; feedback?: string; expectedSessionID?: string },

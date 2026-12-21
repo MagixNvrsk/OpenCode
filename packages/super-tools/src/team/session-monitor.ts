@@ -50,7 +50,6 @@ export function monitorParticipantSessions(
       const eventIterator = context.event.subscribe({
         types: [
           "session.execution.started",
-          "session.message.content.updated",
           "session.text.started",
           "session.text.ended",
           "session.execution.succeeded",
@@ -190,22 +189,7 @@ export function monitorParticipantSessions(
           continue
         }
 
-        if (event.type === "session.message.content.updated") {
-          if (!buffers.has(event.data.sessionID)) continue
-          const text = event.data.content
-            .filter((part) => part.type === "text")
-            .map((part) => part.text)
-            .join("")
-          const buffer = buffers.get(event.data.sessionID) ?? new Map()
-          buffer.set(`legacy:${event.data.messageID}`, {
-            created: event.created,
-            ordinal: 0,
-            text,
-          })
-          buffers.set(event.data.sessionID, buffer)
-          continue
-        }
-
+        if (!("sessionID" in event.data)) continue
         const sessionID = event.data.sessionID
         const mode = modes.get(sessionID)
         if (!mode) {

@@ -47,6 +47,7 @@ export function monitorParticipantSessions(
   const buffers = new Map<string, Map<string, { created: number; ordinal: number; text: string }>>()
   const modes = new Map<string, ExecutionMode>()
   const staleReported = new Set<string>()
+  const reviewerPermissionFailures = new Set<string>()
   const now = options.now ?? Date.now
   let watchdogTimer: ReturnType<typeof setInterval> | undefined
   let watchdogRunning = false
@@ -127,8 +128,14 @@ export function monitorParticipantSessions(
               reviewerID: reviewer.id,
             })
             buffers.set(task.reviewerSessionID, new Map())
-          } catch {
-            // Startup recovery below will replace missing reviewer sessions.
+          } catch (error) {
+            // Never resume an existing Reviewer execution if its permission boundary could not be applied.
+            reviewerPermissionFailures.add(task.reviewerSessionID)
+            await teams.recordEvent(team.id, "task.reviewer_permission_enforcement_failed", {
+              taskID: task.id,
+              reviewerSessionID: task.reviewerSessionID,
+              error: error instanceof Error ? error.message : String(error),
+            }, task.id).catch(() => {})
           }
         }
       }
@@ -162,7 +169,8 @@ export function monitorParticipantSessions(
                 executionTimeoutMs: team.executionTimeoutMs ?? 30 * 60 * 1000,
                 heartbeatTimeoutMs: team.heartbeatTimeoutMs ?? 5 * 60 * 1000,
               })
-              if (health === "healthy") {
+              const permissionEnforcementFailed = stage === "reviewer" && reviewerPermissionFailures.has(sessionID)
+              if (health === "healthy" && !permissionEnforcementFailed) {
                 staleReported.delete(sessionID)
                 continue
               }
@@ -174,13 +182,13 @@ export function monitorParticipantSessions(
               } catch {
                 probeFailed = true
               }
-              if (health === "heartbeat_stale" && probeFailed) {
+              if (health === "heartbeat_stale" && probeFailed && !permissionEnforcementFailed) {
                 await teams.recordEvent(team.id, "execution.liveness_probe_failed", {
                   taskID: task.id, stage, sessionID,
                 }, task.id)
                 continue
               }
-              if (health === "heartbeat_stale" && active) {
+              if (health === "heartbeat_stale" && active && !permissionEnforcementFailed) {
                 if (!staleReported.has(sessionID)) {
                   staleReported.add(sessionID)
                   await teams.recordEvent(team.id, "execution.heartbeat_stale", {
@@ -231,7 +239,9 @@ export function monitorParticipantSessions(
               } else {
                 const current = await teams.getTask(team.id, task.id)
                 if (current.status !== "review" || current.reviewerSessionID !== sessionID) continue
-                const reason = health === "timed_out" ? "reviewer_execution_timeout" : "reviewer_session_inactive"
+                const reason = permissionEnforcementFailed
+                  ? "reviewer_permission_enforcement_failed"
+                  : health === "timed_out" ? "reviewer_execution_timeout" : "reviewer_session_inactive"
                 await teams.recordEvent(team.id, "task.review_execution_recovered", {
                   taskID: task.id,
                   reviewerID: task.reviewerID,
@@ -239,6 +249,7 @@ export function monitorParticipantSessions(
                   reason,
                 }, task.id)
                 await teams.releaseReviewSession(team.id, task.id, sessionID, reason)
+                reviewerPermissionFailures.delete(sessionID)
                 try {
                   await participants.executeReview({ teamID: team.id, taskID: task.id })
                 } catch (error) {

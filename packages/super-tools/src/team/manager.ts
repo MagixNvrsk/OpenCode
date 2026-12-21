@@ -215,7 +215,7 @@ export class TeamManager {
     }
 
     const task = await this.getTask(teamID, taskID)
-    if (task.status !== "pending" && task.status !== "ready" && task.status !== "failed") {
+    if (task.status !== "pending" && task.status !== "ready" && task.status !== "failed" && task.status !== "blocked") {
       throw new Error(`Cannot reassign a task in ${task.status} state`)
     }
     const updated: TaskRecord = {

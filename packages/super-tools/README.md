@@ -54,6 +54,8 @@ The package coordinates independent AI participants through separate OpenCode se
 | `team.start` | Start a team and automatically launch all currently unblocked initial tasks |
 | `team.list` | List teams |
 | `team.get` | Retrieve a team, tasks, coordinator outcome, and final report |
+| `team.inspect` | Read-only operational snapshot: stop events, scheduling diagnostics, session liveness, and Worktree inventory |
+| `team.diagnose` | Diagnose scheduling blockers and persist blocked-task/deadlock outcomes |
 | `team.cancel` | Interrupt active Developer, Reviewer, and Coordinator sessions and cancel the team |
 | `team.pause` | Pause a running team only at a safe checkpoint with no running/review task or active Coordinator session |
 | `team.resume` | Resume a paused team by returning it to the running state |

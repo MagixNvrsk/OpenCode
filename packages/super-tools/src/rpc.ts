@@ -355,7 +355,8 @@ export async function registerSuperToolsRpc(
           const present = new Set(inventory.map((item) => resolve(item.directory)))
           worktrees = team.participants.map((participant) => ({
             participant: participant.name,
-            state: !participant.worktreeDirectory ? "unassigned"
+            state: participant.role !== "developer" && participant.role !== "custom" ? "not_applicable"
+              : !participant.worktreeDirectory ? "unassigned"
               : present.has(resolve(participant.worktreeDirectory)) ? "present" : "missing",
             ...(participant.worktreeDirectory ? { directory: participant.worktreeDirectory } : {}),
           }))

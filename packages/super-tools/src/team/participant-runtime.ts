@@ -13,7 +13,7 @@ function reservationID(prefix: "ses" | "msg", kind: string, teamID: string, owne
     .update(JSON.stringify([kind, teamID, ownerID, generation]))
     .digest("hex")
     .slice(0, 32)
-  return `${prefix_${digest}`
+  return `${prefix}_${digest}`
 }
 
 function isMissingSessionError(error: unknown): boolean {

@@ -133,7 +133,7 @@ export default Plugin.define({
         const scheduling = record(report.scheduling) ? report.scheduling : {}
         const diagnostics = render(scheduling.diagnostics, (item) => `- ${field(item, "taskID") ?? "task"} [${field(item, "code") ?? "diagnostic"}]: ${field(item, "message") ?? ""}`)
         lines.push("", "Scheduling diagnostics:", ...(diagnostics.length ? diagnostics : ["- No scheduling blockers detected."]))
-        const sessions = render(report.sessions, (item) => `- ${field(item, "owner") ?? "Participant"} (${field(item, "role") ?? "session"}): ${field(item, "state") ?? "unknown"} — ${field(item, "sessionID") ?? "no session ID"}`)
+        const sessions = render(report.sessions, (item) => `- ${field(item, "owner") ?? "Participant"} (${field(item, "role") ?? "session"}): ${field(item, "state") ?? "unknown"}${field(item, "executionHealth") ? ` · ${field(item, "executionHealth")}` : ""}${field(item, "executionStage") ? ` [${field(item, "executionStage")}]` : ""} — ${field(item, "sessionID") ?? "no session ID"}${typeof item.heartbeatAgeMs === "number" ? ` · heartbeat ${Math.round(item.heartbeatAgeMs / 1000)}s ago` : ""}`)
         lines.push("", "Participant sessions:", ...(sessions.length ? sessions : ["- No sessions recorded."]))
         const worktrees = render(report.worktrees, (item) => `- ${field(item, "participant") ?? "Participant"}: ${field(item, "state") ?? "unknown"}${field(item, "directory") ? ` — ${field(item, "directory")}` : ""}`)
         lines.push("", "Worktrees:", ...(worktrees.length ? worktrees : ["- No worktrees recorded."]))

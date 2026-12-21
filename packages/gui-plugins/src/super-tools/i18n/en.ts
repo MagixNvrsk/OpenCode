@@ -47,7 +47,7 @@ export default {
   noStopReasons: "No relevant stop events recorded.",
   schedulingDiagnostics: "Scheduling diagnostics",
   noSchedulingDiagnostics: "No scheduling blockers detected.",
-  participantSessions: "Participant sessions",
+  participantSessions: "Participant sessions (OpenCode liveness and execution health)",
   noSessions: "No sessions recorded.",
   worktreeStatus: "Worktree status",
   noWorktrees: "No worktrees recorded.",

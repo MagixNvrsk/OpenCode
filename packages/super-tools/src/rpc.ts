@@ -1,6 +1,7 @@
 import { Plugin, Rpc } from "@opencode/plugin"
 import { resolve } from "node:path"
 import { diagnoseTeam } from "./team/diagnostics.js"
+import { classifyExecutionHealth } from "./team/execution-health.js"
 import type { ParticipantRuntime } from "./team/participant-runtime.js"
 import type { TeamManager } from "./team/manager.js"
 
@@ -305,42 +306,92 @@ export async function registerSuperToolsRpc(
         return { type: event.type, timestamp: event.timestamp, ...(event.taskID ? { taskID: event.taskID } : {}), ...(detail ? { detail } : {}) }
       })
 
-      const sessionOwners = new Map<string, { owner: string; role: string; pending: boolean }>()
-      const addSession = (sessionID: string | undefined, owner: string, role: string, pending = false) => {
-        if (sessionID && !sessionOwners.has(sessionID)) sessionOwners.set(sessionID, { owner, role, pending })
+      const checkedAt = Date.now()
+      type ExecutionSnapshot = { stage: "developer" | "reviewer" | "coordinator"; startedAt: number; heartbeatAt?: number }
+      const sessionOwners = new Map<string, { owner: string; role: string; pending: boolean; execution?: ExecutionSnapshot }>()
+      const addSession = (
+        sessionID: string | undefined,
+        owner: string,
+        role: string,
+        pending = false,
+        execution?: ExecutionSnapshot,
+      ) => {
+        if (!sessionID) return
+        const current = sessionOwners.get(sessionID)
+        if (current) {
+          if (execution) current.execution = execution
+          return
+        }
+        sessionOwners.set(sessionID, { owner, role, pending, ...(execution ? { execution } : {}) })
       }
       for (const participant of team.participants) {
-        addSession(participant.sessionID, participant.name, participant.role)
-        if (!participant.sessionID) addSession(participant.pendingSessionID, participant.name, participant.role, true)
+        const activeTask = tasks.find((task) => task.assigneeID === participant.id && task.status === "running")
+        const execution = activeTask ? {
+          stage: "developer" as const,
+          startedAt: activeTask.startedAt ?? activeTask.updatedAt,
+          heartbeatAt: activeTask.heartbeatAt,
+        } : undefined
+        addSession(participant.sessionID, participant.name, participant.role, false, execution)
+        if (!participant.sessionID) addSession(participant.pendingSessionID, participant.name, participant.role, true, execution)
       }
-      addSession(team.coordinatorSessionID, "Coordinator", "coordinator")
-      if (!team.coordinatorSessionID) addSession(team.pendingCoordinatorSessionID, "Coordinator", "coordinator", true)
+      addSession(team.coordinatorSessionID, "Coordinator", "coordinator", false,
+        team.coordinatorSessionID ? {
+          stage: "coordinator", startedAt: team.coordinatorStartedAt ?? team.updatedAt,
+          heartbeatAt: team.coordinatorHeartbeatAt,
+        } : undefined)
+      if (!team.coordinatorSessionID) addSession(team.pendingCoordinatorSessionID, "Coordinator", "coordinator", true,
+        team.pendingCoordinatorSessionID ? {
+          stage: "coordinator", startedAt: team.coordinatorStartedAt ?? team.updatedAt,
+          heartbeatAt: team.coordinatorHeartbeatAt,
+        } : undefined)
       for (const task of tasks) {
-        if (task.reviewerSessionID) addSession(task.reviewerSessionID, task.title, "reviewer")
-        else addSession(task.pendingReviewerSessionID, task.title, "reviewer", true)
+        const reviewerExecution = {
+          stage: "reviewer" as const,
+          startedAt: task.reviewerStartedAt ?? task.updatedAt,
+          heartbeatAt: task.reviewerHeartbeatAt,
+        }
+        if (task.reviewerSessionID) addSession(task.reviewerSessionID, task.title, "reviewer", false, reviewerExecution)
+        else addSession(task.pendingReviewerSessionID, task.title, "reviewer", true, reviewerExecution)
       }
       const sessions = await Promise.all([...sessionOwners].map(async ([sessionID, owner]) => {
+        let state: "active" | "idle" | "missing" | "unavailable"
+        let busyAt: number | undefined
+        let idleAt: number | undefined
+        let detail: string | undefined
         try {
           const session = await context.session.get({ sessionID })
-          const busyAt = session.time?.busy
-          const idleAt = session.time?.idle
-          const active = busyAt !== undefined && (idleAt === undefined || busyAt > idleAt)
-          return {
-            sessionID, owner: owner.owner, role: owner.role,
-            state: active ? "active" : "idle",
-            ...(owner.pending ? { reservation: "pending" } : {}),
-            ...(busyAt !== undefined ? { busyAt } : {}),
-            ...(idleAt !== undefined ? { idleAt } : {}),
-          }
+          busyAt = session.time?.busy
+          idleAt = session.time?.idle
+          state = busyAt !== undefined && (idleAt === undefined || busyAt > idleAt) ? "active" : "idle"
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           const missing = /404|not.?found|does not exist|was deleted/i.test(message)
-          return {
-            sessionID, owner: owner.owner, role: owner.role,
-            state: missing ? "missing" : "unavailable",
-            ...(owner.pending ? { reservation: "pending" } : {}),
-            detail: message,
-          }
+          state = missing ? "missing" : "unavailable"
+          detail = message
+        }
+        const execution = owner.execution
+        const executionHealth = execution ? classifyExecutionHealth({
+          startedAt: execution.startedAt,
+          heartbeatAt: execution.heartbeatAt,
+          now: checkedAt,
+          executionTimeoutMs: team.executionTimeoutMs ?? 30 * 60 * 1000,
+          heartbeatTimeoutMs: team.heartbeatTimeoutMs ?? 5 * 60 * 1000,
+        }) : undefined
+        return {
+          sessionID, owner: owner.owner, role: owner.role, state,
+          ...(owner.pending ? { reservation: "pending" } : {}),
+          ...(busyAt !== undefined ? { busyAt } : {}),
+          ...(idleAt !== undefined ? { idleAt } : {}),
+          ...(execution ? {
+            executionStage: execution.stage,
+            executionHealth,
+            startedAt: execution.startedAt,
+            ...(execution.heartbeatAt !== undefined ? {
+              heartbeatAt: execution.heartbeatAt,
+              heartbeatAgeMs: Math.max(0, checkedAt - execution.heartbeatAt),
+            } : {}),
+          } : {}),
+          ...(detail ? { detail } : {}),
         }
       }))
 
@@ -370,7 +421,7 @@ export async function registerSuperToolsRpc(
         }
       }
       return {
-        team, tasks, checkedAt: Date.now(), stopReasons,
+        team, tasks, checkedAt, stopReasons,
         scheduling: diagnoseTeam(team, tasks),
         sessions, worktrees,
       }

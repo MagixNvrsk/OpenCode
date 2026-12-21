@@ -135,7 +135,8 @@ const setup: Plugin.Setup<typeof Definition> = (ctx) => {
       lines.push("", ctx.t("schedulingDiagnostics"), ...(diagnostics.length ? diagnostics.map((item) => `- ${item.title}${item.description ? `: ${item.description}` : ""}`) : [ctx.t("noSchedulingDiagnostics")]))
       const sessions = choices(report.sessions, (item) => {
         const owner = string(item, "owner"), role = string(item, "role"), state = string(item, "state"), id = string(item, "sessionID")
-        return owner && state ? { value: id ?? owner, title: `${owner} (${role ?? "participant"}): ${state}`, description: id } : undefined
+        const health = string(item, "executionHealth"), stage = string(item, "executionStage"), age = item.heartbeatAgeMs
+        return owner && state ? { value: id ?? owner, title: `${owner} (${role ?? "participant"}): ${state}${health ? ` · ${health}` : ""}`, description: [id, stage, typeof age === "number" ? `heartbeat ${Math.round(age / 1000)}s ago` : undefined].filter(Boolean).join(" — ") } : undefined
       })
       lines.push("", ctx.t("participantSessions"), ...(sessions.length ? sessions.map((item) => `- ${item.title}${item.description ? ` — ${item.description}` : ""}`) : [ctx.t("noSessions")]))
       const worktrees = choices(report.worktrees, (item) => {

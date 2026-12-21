@@ -19,6 +19,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Dependency checks, validated task dependencies, and per-participant single-running-task guard.
 - Tasks can be left unassigned during planning, then assigned or reassigned to a Developer/custom participant with `task.assign`; assignment immediately wakes the scheduler for a running team.
 - Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
+- Optional per-task human sign-off: set `requireHumanApproval: true` to hold a Reviewer-approved result in `awaiting_approval`; `task.approve` completes it, while `task.reject` returns it to `ready` with a required reason. Human decisions persist actor, comment, timestamp, and audit events, and survive restart.
 - Reviewer sessions enforce read-only access through OpenCode session permissions: a catch-all deny is followed by explicit allows only for in-project `read`, `glob`, and `grep`. The policy is applied at creation and reapplied before every review dispatch, including when recovering sessions created by older plugin versions. External-directory access, file mutation, shell execution, subagents, web tools, and every other unlisted permission remain denied; the role prompt is defense-in-depth, not the security boundary.
 - Automatic assistant-text collection from current OpenCode `session.text.started` / `session.text.ended` events, preserving message and text-block order; on completion, the monitor prefers the durable `session.context` transcript to recover text events missed during startup.
 - Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
@@ -61,6 +62,8 @@ The package coordinates independent AI participants through separate OpenCode se
 | `task.execute` | Start an assigned participant and automatically collect its result |
 | `task.submit_result` | Manually submit a result for review |
 | `task.review` | Approve or reject a result as a reviewer participant |
+| `task.approve` | Complete a Reviewer-approved task after explicit human sign-off |
+| `task.reject` | Reject human sign-off with a required comment and return the task to ready |
 
 The Coordinator stage starts automatically after all tasks are approved. Its final report and outcome are returned by `team.get`.
 
@@ -97,7 +100,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 ## Known limitations
 
-- No Desktop panel or TUI screen yet.
+- No Desktop panel or TUI screen yet; the new human approval controls are currently exposed through RPC only.
 - Team mutations that can race with scheduling or lifecycle changes (task creation, assignment, start, blocking, diagnostics, pause, and cancellation) are serialized by a per-team lock inside one `TeamManager` instance. This prevents in-process read/modify/write races; it is not a cross-process transaction. OpenCode `context.storage` exposes no atomic compare-and-swap primitive, so independent plugin runtimes sharing the same storage can still race on arbitrary team/task updates. Deterministic session reservations prevent ID divergence only; they do not provide general mutual exclusion or transactional consistency.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection uses the current durable `session.text.started` / `session.text.ended` lifecycle. `session.message.content.updated` is retained only as a legacy replay fallback; current OpenCode marks it replay-only. Text blocks are ordered by message creation and ordinal. Tool output and reasoning are intentionally excluded from task results.
@@ -107,11 +110,11 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Interrupted Developer tasks are reconciled to a retryable state and automatically requeued after startup; active Developer executions continue without duplication.
 - Team cancellation is exposed through `team.cancel`; the cancelled state is persisted before session interrupts begin, immediately revoking authorization for late Developer results, Reviewer decisions, and Coordinator outcomes. Active Developer, Reviewer, and Coordinator sessions are then interrupted, and running tasks are marked failed.
 - Pause is deliberately checkpoint-only: `team.pause` rejects while any task is running or awaiting review, or while a Coordinator session is assigned. It does not interrupt sessions or discard in-flight results. Once the team reaches a safe checkpoint, it enters `paused`; the scheduler does not start more work until `team.resume` returns it to `running`. Both transitions are persisted and audited. A paused team survives restart as paused.
-- Worktree isolation and UI adapters still need implementation. Execution timeout defaults to 30 minutes and heartbeat staleness to 5 minutes; both are configurable per team (1 second–24 hours, with heartbeat timeout no greater than the execution timeout). A stale heartbeat alone never kills an active session: the watchdog uses the hard deadline for interruption.
+- Git Worktree isolation and separate Desktop GUI/TUI adapters still need implementation. Execution timeout defaults to 30 minutes and heartbeat staleness to 5 minutes; both are configurable per team (1 second–24 hours, with heartbeat timeout no greater than the execution timeout). A stale heartbeat alone never kills an active session: the watchdog uses the hard deadline for interruption.
 - GitHub CI and local typecheck/tests must pass before merging.
 
 ## Scheduling diagnostics\n\nCall `team.diagnose` to inspect scheduling health. The diagnostic pass detects missing or ineligible assignees, missing dependencies, dependencies that have become blocked/failed/cancelled, dependency cycles in persisted state, and exhausted retry limits. Unrecoverable tasks are moved to `blocked`; that state is terminal for automatic scheduling and requires reassignment or human intervention. If no active or eligible work remains, the team moves from `running` to `failed` instead of remaining indefinitely active. Diagnostics are written to the team audit log (`team.diagnostics_completed` and `team.deadlocked`).\n\nThis pass is deterministic and safe to repeat. It does not interrupt running sessions or time out work based only on elapsed wall-clock time; heartbeat-based stall detection is a separate follow-up because a long-running model call is not necessarily stalled.\n\n## Next milestones
 
 1. Expand end-to-end orchestration coverage for transcript replay, restart races, and concurrent cancellation.
-2. Add richer human approval controls.
+2. Expand human approval controls with team-level policies, approval queues, and approval history views; the first per-task gate and approve/reject RPC methods are implemented.
 3. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

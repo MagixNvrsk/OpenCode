@@ -469,7 +469,7 @@ describe("TeamManager", () => {
       manager.createTask(team.id, { title: "Race task", description: "Must be included in cancellation snapshot." }),
       manager.beginCancellation(team.id),
     ])
-    expect(cancellation.status).toBe("fulfilled")
+    if (cancellation.status !== "fulfilled") throw cancellation.reason
     expect((await manager.get(team.id)).status).toBe("cancelled")
 
     const persisted = await manager.listTasks(team.id)

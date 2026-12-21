@@ -11,6 +11,8 @@ import { parseCoordinatorDecision } from "./team/coordinator-decision.js"
 
 export { registerSuperToolsRpc } from "./rpc.js"
 export { TeamManager } from "./team/manager.js"
+export { diagnoseTeam } from "./team/diagnostics.js"
+export type { TeamDiagnosticReport, TaskDiagnostic, TaskDiagnosticCode } from "./team/diagnostics.js"
 export { ParticipantRuntime } from "./team/participant-runtime.js"
 export { StateStore } from "./storage/state.js"
 export { monitorParticipantSessions } from "./team/session-monitor.js"

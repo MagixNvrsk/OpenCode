@@ -225,10 +225,16 @@ const SuperTools = Plugin.define({
                   : []),
               ].join("\n\n")
               await teams.recordCoordinatorOutcome(team.id, decision.outcome, report, previousSessionID)
-              await teams.recordEvent(team.id, "team.coordinator_recovered_from_transcript", {
-                coordinatorSessionID: previousSessionID,
-                outcome: decision.outcome,
-              })
+              const recoveryAlreadyRecorded = (await teams.listEvents(team.id)).some((event) =>
+                event.type === "team.coordinator_recovered_from_transcript" &&
+                event.payload.coordinatorSessionID === previousSessionID,
+              )
+              if (!recoveryAlreadyRecorded) {
+                await teams.recordEvent(team.id, "team.coordinator_recovered_from_transcript", {
+                  coordinatorSessionID: previousSessionID,
+                  outcome: decision.outcome,
+                })
+              }
               if (decision.outcome === "needs_attention" && decision.followUpTasks.length > 0) {
                 const created = await teams.acceptCoordinatorFollowUps(
                   team.id,

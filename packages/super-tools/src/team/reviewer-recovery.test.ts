@@ -74,10 +74,25 @@ describe("Reviewer outcome restart recovery", () => {
     expect(await resumeAfterReviewerOutcome(afterRestart, participants, team.id, task.id))
       .toBe("ignored")
     expect(calls).toEqual([task.id])
+    // Starting the revision intentionally clears the consumed review marker.
+    // The rejection itself remains durable in the audit log.
     expect(await afterRestart.getTask(team.id, task.id)).toMatchObject({
       status: "running",
-      review: { approved: false, feedback: "Add regression coverage." },
+      review: undefined,
+      reviewerID: undefined,
+      reviewerSessionID: undefined,
     })
+    expect(await afterRestart.listEvents(team.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "task.review_rejected",
+          payload: expect.objectContaining({
+            taskID: task.id,
+            feedback: "Add regression coverage.",
+          }),
+        }),
+      ]),
+    )
   })
 
   it("starts Coordinator after an approval was saved but dispatch never began", async () => {

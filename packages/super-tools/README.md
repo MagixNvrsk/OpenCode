@@ -11,6 +11,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
 - One OpenCode session per developer participant, with explicit or inherited model selection.
 - Task delivery through `context.session.prompt`.
+- Idempotent prompt delivery for Developer, Reviewer, and Coordinator: persist each OpenCode session ID and stable message ID before dispatch, then reuse the same pair after ambiguous transport failures or restarts. A new message ID is issued only after the prior session is confirmed missing or its execution reaches a terminal failure.
 - Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
 - Dependency checks, validated task dependencies, and per-participant single-running-task guard.
@@ -97,8 +98,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection uses the current durable `session.text.started` / `session.text.ended` lifecycle. `session.message.content.updated` is retained only as a legacy replay fallback; current OpenCode marks it replay-only. Text blocks are ordered by message creation and ordinal. Tool output and reasoning are intentionally excluded from task results.
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.
-- If reviewer execution fails or its response is malformed, the task remains in review and the failure is recorded for manual intervention.
-- If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
+- If Reviewer or Coordinator prompt delivery has an ambiguous transport outcome, recovery retries with the same persisted session/message ID pair to avoid adding a duplicate prompt. Confirmed missing sessions or terminal execution failures release the old pair before a replacement is created; malformed decisions remain subject to transcript recovery and bounded watchdog retries.
 - Transcript replay is best-effort: OpenCode `session.context` exposes only messages after the latest compaction boundary. If the required Reviewer/Coordinator decision is absent, malformed, or inaccessible, the plugin safely starts a replacement stage (except a Coordinator escalation that explicitly requires human attention and has no follow-up tasks).
 - Interrupted Developer tasks are reconciled to a retryable state and automatically requeued after startup; active Developer executions continue without duplication.
 - Team cancellation is exposed through `team.cancel`; the cancelled state is persisted before session interrupts begin, immediately revoking authorization for late Developer results, Reviewer decisions, and Coordinator outcomes. Active Developer, Reviewer, and Coordinator sessions are then interrupted, and running tasks are marked failed.

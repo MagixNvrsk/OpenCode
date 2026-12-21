@@ -98,6 +98,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 ## Known limitations
 
 - No Desktop panel or TUI screen yet.
+- Team mutations that can race with scheduling or lifecycle changes (task creation, assignment, start, blocking, diagnostics, pause, and cancellation) are serialized by a per-team lock inside one `TeamManager` instance. This prevents in-process read/modify/write races; it is not a cross-process transaction. OpenCode `context.storage` exposes no atomic compare-and-swap primitive, so independent plugin runtimes sharing the same storage can still race on arbitrary team/task updates. Deterministic session reservations prevent ID divergence only; they do not provide general mutual exclusion or transactional consistency.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection uses the current durable `session.text.started` / `session.text.ended` lifecycle. `session.message.content.updated` is retained only as a legacy replay fallback; current OpenCode marks it replay-only. Text blocks are ordered by message creation and ordinal. Tool output and reasoning are intentionally excluded from task results.
 - Coordinator follow-up proposals are intentionally limited to the configured Developer participant. Human-only decisions and tasks requiring external side effects remain escalation points.

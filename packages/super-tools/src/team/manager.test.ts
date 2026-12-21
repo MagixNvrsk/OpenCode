@@ -120,6 +120,58 @@ describe("TeamManager", () => {
     await expect(manager.pauseTeam(team.id)).rejects.toThrow("Cannot pause a team in paused state")
   })
 
+  it("validates timeout configuration and persists stage heartbeats", async () => {
+    const manager = createManager()
+    await expect(manager.create({ name: "Too short", executionTimeoutMs: 500 }))
+      .rejects.toThrow("Execution timeout must be an integer")
+    await expect(manager.create({
+      name: "Heartbeat longer than timeout",
+      executionTimeoutMs: 5_000,
+      heartbeatTimeoutMs: 6_000,
+    })).rejects.toThrow("Heartbeat timeout cannot exceed execution timeout")
+
+    const team = await manager.create({
+      name: "Heartbeat lifecycle",
+      executionTimeoutMs: 60_000,
+      heartbeatTimeoutMs: 10_000,
+    })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await manager.attachSession(team.id, "developer", "developer_session")
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Heartbeat stages", description: "Track activity for each stage.", assigneeID: "developer",
+    })
+    const started = await manager.startTask(team.id, task.id)
+    expect(started.heartbeatAt).toBe(started.startedAt)
+    expect(await manager.recordTaskHeartbeat(team.id, task.id, "developer", "stale_session")).toBe(false)
+    expect(await manager.recordTaskHeartbeat(team.id, task.id, "developer", "developer_session")).toBe(true)
+
+    await manager.submitTaskResult(team.id, task.id, "Implementation complete.")
+    await manager.attachReviewSession(team.id, task.id, "reviewer", "review_session")
+    expect(await manager.recordTaskHeartbeat(team.id, task.id, "reviewer", "stale_review")).toBe(false)
+    expect(await manager.recordTaskHeartbeat(team.id, task.id, "reviewer", "review_session")).toBe(true)
+    const reviewed = await manager.getTask(team.id, task.id)
+    expect(reviewed.reviewerStartedAt).toBeDefined()
+    expect(reviewed.reviewerHeartbeatAt).toBeGreaterThanOrEqual(reviewed.reviewerStartedAt!)
+  })
+
+  it("clears Coordinator heartbeat state when its owning session is released", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Coordinator heartbeat" })
+    await manager.setStatus(team.id, "running")
+    await manager.attachCoordinatorSession(team.id, "coordinator_session")
+    expect(await manager.recordCoordinatorHeartbeat(team.id, "stale_session")).toBe(false)
+    expect(await manager.recordCoordinatorHeartbeat(team.id, "coordinator_session")).toBe(true)
+    expect((await manager.get(team.id)).coordinatorHeartbeatAt).toBeDefined()
+    await manager.releaseCoordinatorSession(team.id, "coordinator_session", "test")
+    expect((await manager.get(team.id)).coordinatorHeartbeatAt).toBeUndefined()
+  })
+
   it("stores participant session assignments and tasks", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Assignments" })

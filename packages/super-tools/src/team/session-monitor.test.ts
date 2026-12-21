@@ -771,42 +771,46 @@ describe("participant session monitor", () => {
 
   it("restarts Developer, Reviewer, and Coordinator immediately after terminal execution failures", async () => {
     const teams = createManager()
-    const team = await teams.create({ name: "Terminal participant recovery" })
-    await teams.addParticipant(team.id, {
-      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
-      sessionID: "developer_session",
-    })
-    await teams.addParticipant(team.id, {
-      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
-    })
-    await teams.addParticipant(team.id, {
-      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
-    })
-    await teams.setStatus(team.id, "running")
+    async function createTeam(name: string) {
+      const team = await teams.create({ name })
+      await teams.addParticipant(team.id, {
+        id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+        sessionID: `${name}_developer_session`,
+      })
+      await teams.addParticipant(team.id, {
+        id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+      })
+      await teams.addParticipant(team.id, {
+        id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+      })
+      await teams.setStatus(team.id, "running")
+      return team
+    }
 
-    const developerTask = await teams.createTask(team.id, {
-      title: "Developer crash", description: "Retry after a terminal failure.", assigneeID: "developer",
+    const developerTeam = await createTeam("Developer crash")
+    const developerTask = await teams.createTask(developerTeam.id, {
+      title: "Retry Developer", description: "Retry after a terminal failure.", assigneeID: "developer",
     })
-    await teams.startTask(team.id, developerTask.id)
+    await teams.startTask(developerTeam.id, developerTask.id)
 
-    const reviewerTask = await teams.createTask(team.id, {
-      title: "Reviewer crash", description: "Retry the review stage.", assigneeID: "developer",
+    const reviewerTeam = await createTeam("Reviewer crash")
+    const reviewerTask = await teams.createTask(reviewerTeam.id, {
+      title: "Retry Reviewer", description: "Retry the review stage.", assigneeID: "developer",
     })
-    await teams.startTask(team.id, reviewerTask.id)
-    await teams.submitTaskResult(team.id, reviewerTask.id, "Implementation evidence.")
-    await teams.attachReviewSession(team.id, reviewerTask.id, "reviewer", "reviewer_session")
+    await teams.startTask(reviewerTeam.id, reviewerTask.id)
+    await teams.submitTaskResult(reviewerTeam.id, reviewerTask.id, "Implementation evidence.")
+    await teams.attachReviewSession(reviewerTeam.id, reviewerTask.id, "reviewer", "reviewer_session")
 
-    const coordinatorTask = await teams.createTask(team.id, {
-      title: "Coordinator crash", description: "Finish before coordination.", assigneeID: "developer",
+    const coordinatorTeam = await createTeam("Coordinator crash")
+    const coordinatorTask = await teams.createTask(coordinatorTeam.id, {
+      title: "Retry Coordinator", description: "Finish before coordination.", assigneeID: "developer",
     })
-    await teams.startTask(team.id, coordinatorTask.id)
-    await teams.submitTaskResult(team.id, coordinatorTask.id, "Implementation evidence.")
-    await teams.reviewTask(team.id, coordinatorTask.id, { reviewerID: "reviewer", approved: true })
-    // Keep only the Coordinator-eligible task in the completed set for this team.
-    // The other active stages are made completed before triggering its failure.
-    await teams.failTask(team.id, developerTask.id, "Prepared for independent recovery.")
-    await teams.failTask(team.id, reviewerTask.id, "Prepared for independent recovery.")
-    await teams.attachCoordinatorSession(team.id, "coordinator_session")
+    await teams.startTask(coordinatorTeam.id, coordinatorTask.id)
+    await teams.submitTaskResult(coordinatorTeam.id, coordinatorTask.id, "Implementation evidence.")
+    await teams.reviewTask(coordinatorTeam.id, coordinatorTask.id, {
+      reviewerID: "reviewer", approved: true,
+    })
+    await teams.attachCoordinatorSession(coordinatorTeam.id, "coordinator_session")
 
     let queue: ReturnType<typeof createEventQueue> | undefined
     const context = {
@@ -848,16 +852,17 @@ describe("participant session monitor", () => {
     try {
       queue!.push({
         type: "session.execution.started", created: 1,
-        data: { sessionID: "developer_session" },
+        data: { sessionID: "Developer crash_developer_session" },
       })
       queue!.push({
         type: "session.execution.failed", created: 2,
-        data: { sessionID: "developer_session", error: { message: "Developer process crashed" } },
+        data: { sessionID: "Developer crash_developer_session", error: { message: "Developer process crashed" } },
       })
       for (let attempt = 0; attempt < 100 && taskRetries.length === 0; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 1))
       }
-      expect(taskRetries).toEqual([team.id])
+      expect(taskRetries).toEqual([developerTeam.id])
+      expect((await teams.getTask(developerTeam.id, developerTask.id)).status).toBe("failed")
 
       queue!.push({
         type: "session.execution.started", created: 3,
@@ -871,6 +876,8 @@ describe("participant session monitor", () => {
         await new Promise((resolve) => setTimeout(resolve, 1))
       }
       expect(reviewRetries).toEqual([reviewerTask.id])
+      expect((await teams.getTask(reviewerTeam.id, reviewerTask.id)).reviewerSessionID)
+        .toBe("reviewer_session_restarted")
 
       queue!.push({
         type: "session.execution.started", created: 5,
@@ -883,11 +890,13 @@ describe("participant session monitor", () => {
       for (let attempt = 0; attempt < 100 && coordinatorRetries.length === 0; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, 1))
       }
-      expect(coordinatorRetries).toEqual([team.id])
-      expect((await teams.get(team.id)).coordinatorSessionID).toBe("coordinator_session_restarted")
-      const eventTypes = (await teams.listEvents(team.id)).map((event) => event.type)
+      expect(coordinatorRetries).toEqual([coordinatorTeam.id])
+      expect((await teams.get(coordinatorTeam.id)).coordinatorSessionID)
+        .toBe("coordinator_session_restarted")
+      const eventTypes = (await teams.listEvents(reviewerTeam.id)).map((event) => event.type)
       expect(eventTypes).toContain("task.review_execution_restarted")
-      expect(eventTypes).toContain("team.coordinator_execution_restarted")
+      expect((await teams.listEvents(coordinatorTeam.id)).map((event) => event.type))
+        .toContain("team.coordinator_execution_restarted")
     } finally {
       stop()
     }

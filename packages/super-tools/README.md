@@ -26,7 +26,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - Execution failures, interruptions, and orchestration failures are recorded in the audit log.
 - Startup recovery reconciles running Developer tasks and inspects persisted Developer/Reviewer/Coordinator sessions using OpenCode `Session.Info` busy/idle timestamps.
 - Active Developer, Reviewer, and Coordinator executions are preserved without launching duplicate work; terminal Developer executions become retryable, while terminal Reviewer/Coordinator decisions are recovered from their persisted assistant-text transcripts when possible.
-- Reviewer transcript recovery validates the current task assignment and reviewer session ID before applying a decision; stale decisions from replaced Reviewer sessions are rejected.
+- Reviewer transcript recovery validates the current task assignment and reviewer session ID before applying a decision; stale decisions from replaced Reviewer sessions are rejected. Reviewer decisions and Developer results are also rejected once the team is no longer running.
 - Coordinator transcript recovery validates session ownership before applying an outcome or accepting follow-up tasks; recovered follow-ups remain bounded and are executed sequentially.
 - Still-active Developer executions are preserved and seeded into the event monitor; missing or terminal Developer sessions become retryable failed tasks.
 - Active Reviewer and Coordinator sessions are preserved and seeded into the event monitor, even when their execution-start event predates plugin subscription.
@@ -93,7 +93,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 - If Coordinator execution fails or its response is malformed, the team remains running and the failure is recorded for manual intervention.
 - Transcript replay is best-effort: OpenCode `session.context` exposes only messages after the latest compaction boundary. If the required Reviewer/Coordinator decision is absent, malformed, or inaccessible, the plugin safely starts a replacement stage (except a Coordinator escalation that explicitly requires human attention and has no follow-up tasks).
 - Interrupted Developer tasks are made retryable but are not automatically re-executed after restart; active Developer executions continue without duplication.
-- Team cancellation is exposed through `team.cancel`; active Developer, Reviewer, and Coordinator sessions are interrupted and running tasks are marked retryable/failed before the team is marked cancelled.
+- Team cancellation is exposed through `team.cancel`; the cancelled state is persisted before session interrupts begin, immediately revoking authorization for late Developer results, Reviewer decisions, and Coordinator outcomes. Active Developer, Reviewer, and Coordinator sessions are then interrupted, and running tasks are marked failed.
 - Pause/resume controls, timeout handling, worktree isolation, and UI adapters still need implementation.
 - GitHub CI and local typecheck/tests must pass before merging.
 
@@ -101,5 +101,5 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 1. Add end-to-end orchestration tests for restart recovery, transcript replay, and event ordering.
 2. Add dependency-aware scheduling for initial task plans and richer human approval controls.
-3. Add cancellation propagation and timeout handling.
+3. Add timeout handling and stronger end-to-end cancellation race tests.
 4. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

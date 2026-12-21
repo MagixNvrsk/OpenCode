@@ -13,6 +13,7 @@ export interface CreateTeamInput {
   iterationLimit?: number
   executionTimeoutMs?: number
   heartbeatTimeoutMs?: number
+  worktreeIsolation?: boolean
 }
 
 export interface CreateTaskInput {
@@ -91,6 +92,7 @@ export class TeamManager {
       iterationLimit,
       executionTimeoutMs,
       heartbeatTimeoutMs,
+      worktreeIsolation: input.worktreeIsolation ?? false,
     }
 
     await this.store.saveTeam(team)
@@ -125,6 +127,48 @@ export class TeamManager {
     await this.store.saveTeam(updated)
     await this.event(teamID, "participant.added", { participantID: participant.id, role: participant.role })
     return updated
+  }
+
+  async attachParticipantWorktree(teamID: string, participantID: string, directory: string): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, async () => {
+      assertNonEmpty(directory, "Worktree directory")
+      const team = await this.get(teamID)
+      const participant = team.participants.find((item) => item.id === participantID)
+      if (!participant) throw new Error(`Participant not found: ${participantID}`)
+      if (participant.worktreeDirectory && participant.worktreeDirectory !== directory) {
+        throw new Error("Participant already has a different worktree assigned")
+      }
+      if (participant.worktreeDirectory === directory) return team
+      const updated = {
+        ...team,
+        participants: team.participants.map((item) =>
+          item.id === participantID ? { ...item, worktreeDirectory: directory } : item,
+        ),
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTeam(updated)
+      await this.event(teamID, "participant.worktree_attached", { participantID, directory })
+      return updated
+    })
+  }
+
+  async clearParticipantWorktree(teamID: string, participantID: string, expectedDirectory: string): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      const participant = team.participants.find((item) => item.id === participantID)
+      if (!participant) throw new Error(`Participant not found: ${participantID}`)
+      if (participant.worktreeDirectory !== expectedDirectory) return team
+      const updated = {
+        ...team,
+        participants: team.participants.map((item) =>
+          item.id === participantID ? { ...item, worktreeDirectory: undefined } : item,
+        ),
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTeam(updated)
+      await this.event(teamID, "participant.worktree_cleared", { participantID, directory: expectedDirectory })
+      return updated
+    })
   }
 
   async attachSession(teamID: string, participantID: string, sessionID: string): Promise<TeamRecord> {

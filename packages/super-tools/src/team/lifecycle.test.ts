@@ -6,17 +6,21 @@ import { TeamManager } from "./manager.js"
 function createManager(
   values = new Map<string, unknown>(),
   beforeSet?: (key: string, value: unknown) => void | Promise<void>,
+  beforeScan?: (prefix: string) => void | Promise<void>,
 ) {
   const storage = {
     get: async (key: string) => values.get(key),
     set: async (key: string, value: unknown) => { await beforeSet?.(key, value); values.set(key, value) },
     remove: async (key: string) => { values.delete(key) },
-    scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => ({
-      entries: [...values.entries()]
-        .filter(([key]) => key.startsWith(prefix))
-        .slice(0, limit ?? 500)
-        .map(([key, value]) => ({ key, value })),
-    }),
+    scan: async ({ prefix, limit }: { prefix: string; limit?: number }) => {
+      await beforeScan?.(prefix)
+      return {
+        entries: [...values.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .slice(0, limit ?? 500)
+          .map(([key, value]) => ({ key, value })),
+      }
+    },
   } as unknown as Plugin.Context["storage"]
   return new TeamManager(new StateStore(storage))
 }
@@ -274,6 +278,45 @@ describe("full team lifecycle", () => {
     expect(cancellation.tasks.find((item) => item.id === queued.id)?.status).toBe("pending")
     await expect(teams.startTask(team.id, queued.id)).rejects.toThrow("Cannot start tasks while team is cancelled")
     expect((await teams.get(team.id)).status).toBe("cancelled")
+  })
+
+  it("serializes the safe-point check in pause with concurrent task starts", async () => {
+    const values = new Map<string, unknown>()
+    let blockFirstTaskScan = true
+    let signalScanStarted!: () => void
+    let releaseScan!: () => void
+    const scanStarted = new Promise<void>((resolve) => { signalScanStarted = resolve })
+    const scanGate = new Promise<void>((resolve) => { releaseScan = resolve })
+    const teams = createManager(values, undefined, async (prefix) => {
+      if (blockFirstTaskScan && prefix.startsWith("super-tools:v1:task:")) {
+        blockFirstTaskScan = false
+        signalScanStarted()
+        await scanGate
+      }
+    })
+    const team = await teams.create({ name: "Pause and start race" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    const task = await teams.createTask(team.id, {
+      title: "Must not start after pause", description: "Race the safe-point check.", assigneeID: "developer",
+    })
+    await teams.startTeam(team.id)
+
+    const pausing = teams.pauseTeam(team.id)
+    await scanStarted
+    let startSettled = false
+    const starting = teams.startTask(team.id, task.id).finally(() => { startSettled = true })
+
+    // The pause owns the team lock while its task snapshot is pending.
+    await Promise.resolve()
+    expect(startSettled).toBe(false)
+    releaseScan()
+
+    expect((await pausing).status).toBe("paused")
+    await expect(starting).rejects.toThrow("Cannot start tasks while team is paused")
+    expect((await teams.getTask(team.id, task.id)).status).toBe("pending")
+    expect((await teams.get(team.id)).status).toBe("paused")
   })
 
   it("keeps cancellation authoritative when restart liveness probing finishes late", async () => {

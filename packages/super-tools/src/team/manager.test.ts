@@ -357,6 +357,58 @@ describe("TeamManager", () => {
     expect(secondResult.result).toBe("Edge-case test added.")
   })
 
+  it("holds reviewer-approved tasks for explicit human approval and records approve/reject decisions", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Human approval gate" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Require human sign-off",
+      description: "Do not complete until a person approves.",
+      assigneeID: "developer",
+      requireHumanApproval: true,
+    })
+
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Implementation ready.")
+    const reviewed = await manager.reviewTask(team.id, task.id, {
+      reviewerID: "reviewer",
+      approved: true,
+    })
+    expect(reviewed.status).toBe("awaiting_approval")
+    expect(reviewed.finishedAt).toBeUndefined()
+    await expect(manager.approveTask(team.id, task.id, "owner")).rejects.toThrow(
+      "Task is not awaiting human approval",
+    )
+
+    const rejected = await manager.rejectTask(team.id, task.id, "owner", "Please add a migration note.")
+    expect(rejected.status).toBe("ready")
+    expect(rejected.humanApproval).toMatchObject({
+      approved: false,
+      actor: "owner",
+      comment: "Please add a migration note.",
+    })
+
+    await manager.startTask(team.id, task.id)
+    await manager.submitTaskResult(team.id, task.id, "Migration note added.")
+    await manager.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })
+    const approved = await manager.approveTask(team.id, task.id, "owner", "Verified manually.")
+    expect(approved.status).toBe("completed")
+    expect(approved.finishedAt).toBeDefined()
+    expect(approved.humanApproval).toMatchObject({
+      approved: true,
+      actor: "owner",
+      comment: "Verified manually.",
+    })
+    expect((await manager.listEvents(team.id)).map((event) => event.type)).toContain("task.human_approved")
+    expect((await manager.listEvents(team.id)).map((event) => event.type)).toContain("task.human_rejected")
+  })
+
   it("prevents one participant from running multiple tasks at once", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Single task per participant" })

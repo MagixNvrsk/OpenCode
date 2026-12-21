@@ -15,11 +15,27 @@ import { TeamManager } from "../team/manager.js"
 export class ParticipantRuntime {
   private readonly scheduling = new Map<string, Promise<string[]>>()
   private readonly cancellations = new Map<string, Promise<{ interruptedSessions: number; failedTasks: number }>>()
+  private readonly dispatchLocks = new Map<string, Promise<void>>()
 
   constructor(
     private readonly context: Plugin.Context,
     private readonly teams: TeamManager,
   ) {}
+
+  /** Serialize prompt dispatch against cancellation without holding the lock while a model runs. */
+  private async withDispatchLock<T>(teamID: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.dispatchLocks.get(teamID) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => { release = resolve })
+    this.dispatchLocks.set(teamID, current)
+    await previous
+    try {
+      return await operation()
+    } finally {
+      release()
+      if (this.dispatchLocks.get(teamID) === current) this.dispatchLocks.delete(teamID)
+    }
+  }
 
   /**
    * Starts every currently unblocked initial task, with at most one active task
@@ -93,7 +109,10 @@ export class ParticipantRuntime {
   }
 
   private async cancelTeamOnce(teamID: string): Promise<{ interruptedSessions: number; failedTasks: number }> {
-    const { team, tasks } = await this.teams.beginCancellation(teamID)
+    const { team, tasks } = await this.withDispatchLock(
+      teamID,
+      () => this.teams.beginCancellation(teamID),
+    )
     const sessionIDs = new Set<string>()
     for (const task of tasks) {
       if (task.status === "running" && task.assigneeID) {
@@ -409,12 +428,23 @@ export class ParticipantRuntime {
       "When finished, report what you changed or concluded, checks actually performed, and any unresolved risks.",
     ].join("\n")
 
-    await this.context.session.prompt({
-      sessionID,
-      text: prompt,
-      delivery: "steer",
-      resume: true,
+    const { promptPromise } = await this.withDispatchLock(input.teamID, async () => {
+      const currentTeam = await this.teams.get(input.teamID)
+      if (currentTeam.status !== "running") {
+        throw new Error(`Cannot dispatch task prompts while team is ${currentTeam.status}`)
+      }
+      return {
+        // Start the prompt while holding the dispatch lock, but do not hold the
+        // lock for the duration of model execution. Cancellation can then interrupt it.
+        promptPromise: this.context.session.prompt({
+          sessionID,
+          text: prompt,
+          delivery: "steer",
+          resume: true,
+        }),
+      }
     })
+    await promptPromise
 
     return { sessionID }
   }

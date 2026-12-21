@@ -141,6 +141,61 @@ describe("ParticipantRuntime", () => {
       .toBe("shared_developer_session")
   })
 
+  it("reuses a reserved session ID when create succeeds but its response is lost", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Ambiguous session creation" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+
+    const created = new Map<string, { id: string }>()
+    const requestedIDs: string[] = []
+    let loseFirstResponse = true
+    const context = {
+      session: {
+        create: async (input: { id?: string }) => {
+          const id = input.id!
+          requestedIDs.push(id)
+          const existing = created.get(id)
+          if (existing) return existing
+          const session = { id }
+          created.set(id, session)
+          if (loseFirstResponse) {
+            loseFirstResponse = false
+            throw new Error("Connection lost after session creation was committed")
+          }
+          return session
+        },
+        get: async ({ sessionID }: { sessionID: string }) => {
+          const session = created.get(sessionID)
+          if (!session) throw new Error("Session not found")
+          return session
+        },
+      },
+    } as unknown as Plugin.Context
+
+    const firstRuntime = new ParticipantRuntime(context, teams)
+    await expect(firstRuntime.openSession({ teamID: team.id, participantID: "developer" }))
+      .rejects.toThrow("Connection lost after session creation was committed")
+
+    const pending = (await teams.get(team.id)).participants.find((item) => item.id === "developer")
+    expect(pending?.sessionID).toBeUndefined()
+    expect(pending?.pendingSessionID).toMatch(/^ses_/)
+    expect(created.size).toBe(1)
+
+    // A new runtime models a process restart. The persisted reservation is reused.
+    const restartedRuntime = new ParticipantRuntime(context, teams)
+    const recoveredID = await restartedRuntime.openSession({ teamID: team.id, participantID: "developer" })
+
+    expect(requestedIDs).toHaveLength(2)
+    expect(requestedIDs[1]).toBe(requestedIDs[0])
+    expect(recoveredID).toBe(requestedIDs[0])
+    expect(created.size).toBe(1)
+    const recovered = (await teams.get(team.id)).participants.find((item) => item.id === "developer")
+    expect(recovered?.sessionID).toBe(recoveredID)
+    expect(recovered?.pendingSessionID).toBeUndefined()
+  })
+
   it("replaces a persisted participant session that no longer exists", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Missing participant session" })

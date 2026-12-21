@@ -137,11 +137,14 @@ describe("participant session monitor", () => {
         text: "Implementation evidence: feature completed and tests passed.",
       },
     })
-    queue!.push({
+    const completedEvent = {
       type: "session.execution.succeeded",
       created: 4,
       data: { sessionID: "developer_session" },
-    })
+    }
+    queue!.push(completedEvent)
+    // Hosts may redeliver a terminal event around reconnect/restart boundaries.
+    queue!.push({ ...completedEvent, created: 5 })
 
     try {
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -154,7 +157,9 @@ describe("participant session monitor", () => {
       expect(submitted.status).toBe("review")
       expect(submitted.result).toBe("Implementation evidence: feature completed and tests passed.")
       expect(reviewCalls).toEqual([task.id])
-      expect((await teams.listEvents(team.id)).map((event) => event.type)).toContain("task.result_submitted")
+      const eventTypes = (await teams.listEvents(team.id)).map((event) => event.type)
+      expect(eventTypes).toContain("task.result_submitted")
+      expect(eventTypes.filter((type) => type === "task.result_submitted")).toHaveLength(1)
     } finally {
       stop()
     }

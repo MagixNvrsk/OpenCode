@@ -470,7 +470,7 @@ export class TeamManager {
       )
     const previousTasks = existing.filter((task) => !priorFollowUps.includes(task))
     if (previousTasks.some((task) => task.status !== "completed")) {
-      throw new Error("Coordinator follow-up tasks require all previous tasks to be completed")
+      throw new Error("Coordinator follow-up tasks require all existing tasks to be completed")
     }
     if (priorFollowUps.length > followUps.length) {
       throw new Error("Persisted Coordinator follow-up batch is longer than the recovered decision")

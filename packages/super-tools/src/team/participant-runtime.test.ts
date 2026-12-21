@@ -108,10 +108,10 @@ describe("ParticipantRuntime", () => {
       id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
     })
     await teams.attachSession(team.id, "developer", "developer_session")
-    await teams.startTeam(team.id)
     const task = await teams.createTask(team.id, {
       title: "Active task", description: "Cancel exactly once.", assigneeID: "developer",
     })
+    await teams.startTeam(team.id)
     await teams.startTask(team.id, task.id)
 
     let interruptCalls = 0

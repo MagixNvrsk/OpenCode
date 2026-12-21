@@ -249,4 +249,64 @@ describe("full team lifecycle", () => {
       .toHaveLength(4)
   })
 
+  it("serializes a task start with concurrent cancellation", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Start and cancel race" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    const task = await teams.createTask(team.id, {
+      title: "Race task", description: "A start racing with cancellation.", assigneeID: "developer",
+    })
+    await teams.startTeam(team.id)
+
+    const starting = teams.startTask(team.id, task.id)
+    const cancelling = teams.beginCancellation(team.id)
+    const [started, cancellation] = await Promise.all([starting, cancelling])
+
+    expect(started.status).toBe("running")
+    expect(cancellation.team.status).toBe("cancelled")
+    expect(cancellation.tasks.map((item) => item.id)).toContain(task.id)
+    expect(cancellation.tasks.find((item) => item.id === task.id)?.status).toBe("running")
+    await expect(teams.startTask(team.id, task.id)).rejects.toThrow("Cannot start tasks while team is cancelled")
+    expect((await teams.get(team.id)).status).toBe("cancelled")
+  })
+
+  it("keeps cancellation authoritative when restart liveness probing finishes late", async () => {
+    const values = new Map<string, unknown>()
+    const beforeRestart = createManager(values)
+    const team = await beforeRestart.create({ name: "Restart and cancel race" })
+    await beforeRestart.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+      sessionID: "developer_session",
+    })
+    const task = await beforeRestart.createTask(team.id, {
+      title: "Interrupted task", description: "Recovery overlaps cancellation.", assigneeID: "developer",
+    })
+    await beforeRestart.startTask(team.id, task.id)
+
+    const afterRestart = createManager(values)
+    let signalProbeStarted!: () => void
+    let finishProbe!: (active: boolean) => void
+    const probeStarted = new Promise<void>((resolve) => { signalProbeStarted = resolve })
+    const probeResult = new Promise<boolean>((resolve) => { finishProbe = resolve })
+    const recoveryPromise = afterRestart.recoverAfterRestart(async () => {
+      signalProbeStarted()
+      return probeResult
+    })
+    await probeStarted
+
+    const cancellation = await afterRestart.beginCancellation(team.id)
+    expect(cancellation.team.status).toBe("cancelled")
+    finishProbe(false)
+    const recovery = await recoveryPromise
+
+    expect(recovery).toMatchObject({ interruptedTasks: 1, preservedTasks: 0 })
+    expect((await afterRestart.get(team.id)).status).toBe("cancelled")
+    expect((await afterRestart.getTask(team.id, task.id)).status).toBe("failed")
+    expect((await afterRestart.listEvents(team.id)).filter((event) =>
+      event.type === "task.execution_failed" && event.taskID === task.id,
+    )).toHaveLength(1)
+  })
+
 })

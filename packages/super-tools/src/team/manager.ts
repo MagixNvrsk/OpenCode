@@ -174,10 +174,17 @@ export class TeamManager {
         updatedAt: Date.now(),
       }
       await this.store.saveTeam(updated)
+      let clearedDispatchIDs = 0
+      for (const task of await this.store.listTasks(teamID)) {
+        if (task.assigneeID !== participantID || !task.dispatchMessageID) continue
+        await this.store.saveTask({ ...task, dispatchMessageID: undefined, updatedAt: Date.now() })
+        clearedDispatchIDs++
+      }
       await this.event(teamID, "participant.session_invalidated", {
         participantID,
         sessionID: expectedSessionID,
         reason,
+        clearedDispatchIDs,
       })
       return true
     })

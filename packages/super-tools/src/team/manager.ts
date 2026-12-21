@@ -36,7 +36,24 @@ function assertNonEmpty(value: string, field: string): void {
 }
 
 export class TeamManager {
+  private readonly teamLocks = new Map<string, Promise<void>>()
+
   constructor(private readonly store: StateStore) {}
+
+  /** Serialize task starts with team lifecycle transitions for the same team. */
+  private async withTeamLock<T>(teamID: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.teamLocks.get(teamID) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => { release = resolve })
+    this.teamLocks.set(teamID, current)
+    await previous
+    try {
+      return await operation()
+    } finally {
+      release()
+      if (this.teamLocks.get(teamID) === current) this.teamLocks.delete(teamID)
+    }
+  }
 
   async create(input: CreateTeamInput): Promise<TeamRecord> {
     assertNonEmpty(input.name, "Team name")
@@ -125,6 +142,10 @@ export class TeamManager {
   }
 
   async setStatus(teamID: string, status: TeamStatus): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, () => this.setStatusUnlocked(teamID, status))
+  }
+
+  private async setStatusUnlocked(teamID: string, status: TeamStatus): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.status === status) return team
     if (!TEAM_TRANSITIONS[team.status].includes(status)) {
@@ -267,6 +288,10 @@ export class TeamManager {
   }
 
   async startTask(teamID: string, taskID: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () => this.startTaskUnlocked(teamID, taskID))
+  }
+
+  private async startTaskUnlocked(teamID: string, taskID: string): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "pending" && task.status !== "ready" && task.status !== "failed") {
       throw new Error(`Cannot start a task in ${task.status} state`)
@@ -298,7 +323,7 @@ export class TeamManager {
       if (active) throw new Error(`Participant already has a running task: ${active.id}`)
     }
     if (team.status === "idle" || team.status === "failed") {
-      await this.setStatus(teamID, "running")
+      await this.setStatusUnlocked(teamID, "running")
     }
     const now = Date.now()
     const updated: TaskRecord = {

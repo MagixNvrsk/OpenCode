@@ -35,6 +35,32 @@ describe("TeamManager", () => {
     expect((await manager.list()).map((item) => item.id)).toContain(team.id)
   })
 
+  it("reuses a prompt message ID after ambiguous recovery and rotates it after a definitive failure", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Prompt idempotency" })
+    await manager.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.setStatus(team.id, "running")
+    const task = await manager.createTask(team.id, {
+      title: "Stable prompt", description: "Retry delivery safely.", assigneeID: "developer",
+    })
+
+    const first = await manager.startTask(team.id, task.id)
+    expect(first.dispatchMessageID).toMatch(/^msg_/)
+
+    await manager.failTask(team.id, task.id, "Host restarted during prompt delivery", {
+      preserveDispatchMessageID: true,
+    })
+    const recovered = await manager.startTask(team.id, task.id)
+    expect(recovered.dispatchMessageID).toBe(first.dispatchMessageID)
+
+    await manager.failTask(team.id, task.id, "Execution definitively failed")
+    const retried = await manager.startTask(team.id, task.id)
+    expect(retried.dispatchMessageID).toMatch(/^msg_/)
+    expect(retried.dispatchMessageID).not.toBe(first.dispatchMessageID)
+  })
+
   it("enforces valid team status transitions", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Lifecycle" })

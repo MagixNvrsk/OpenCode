@@ -154,6 +154,7 @@ const definition = Rpc.define({
     "team.create": { input: teamCreateInput, output: jsonObject },
     "team.list": { input: emptyInput, output: jsonObject },
     "team.get": { input: teamIdInput, output: jsonObject },
+    "team.diagnose": { input: teamIdInput, output: jsonObject },
     "team.start": { input: teamIdInput, output: jsonObject },
     "team.cancel": { input: teamIdInput, output: jsonObject },
     "team.pause": { input: teamIdInput, output: jsonObject },

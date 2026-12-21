@@ -183,6 +183,7 @@ describe("participant session monitor", () => {
     await teams.attachReviewSession(team.id, task.id, "reviewer", "reviewer_session")
 
     let queue: ReturnType<typeof createEventQueue> | undefined
+    const permissionUpdates: string[] = []
     const context = {
       event: {
         subscribe: ({ signal }: { signal: AbortSignal }) => {
@@ -192,6 +193,7 @@ describe("participant session monitor", () => {
       },
       session: {
         get: async () => ({ time: { busy: 10, idle: 5 } }),
+        update: async ({ sessionID }: { sessionID: string }) => { permissionUpdates.push(sessionID) },
         context: async () => [{
           info: { id: "reviewer_session", time: { created: 1 } },
           type: "assistant",
@@ -200,10 +202,11 @@ describe("participant session monitor", () => {
         }],
       },
     } as unknown as Pick<Plugin.Context, "event" | "session">
-    const participants = {} as ParticipantRuntime
+    const participants = { enforceReviewerPermissions: async (sessionID: string) => { permissionUpdates.push(`runtime:${sessionID}`) } } as unknown as ParticipantRuntime
     const stop = monitorParticipantSessions(context, teams, participants)
     for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
     expect(queue).toBeDefined()
+    expect(permissionUpdates).toEqual(["runtime:reviewer_session"])
     const reviewerCompleted = {
       type: "session.execution.succeeded",
       created: 30,

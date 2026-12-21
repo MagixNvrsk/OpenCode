@@ -374,10 +374,10 @@ describe("TeamManager", () => {
       requireHumanApproval: true,
     })
 
-    await manager.startTask(team.id, task.id)
     await expect(manager.approveTask(team.id, task.id, "owner")).rejects.toThrow(
       "Task is not awaiting human approval",
     )
+    await manager.startTask(team.id, task.id)
     await manager.submitTaskResult(team.id, task.id, "Implementation ready.")
     const reviewed = await manager.reviewTask(team.id, task.id, {
       reviewerID: "reviewer",

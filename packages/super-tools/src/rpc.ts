@@ -294,7 +294,7 @@ export async function registerSuperToolsRpc(
       const tasks = await teams.listTasks(input.teamID)
       const events = await teams.listEvents(input.teamID)
       const relevantEvents = events.filter((event) =>
-        /status_changed|deadlock|cancel|failed|blocked|timeout|timed_out|heartbeat_stale|session_invalidated|recovery|interrupted/i.test(event.type),
+        /status_changed|deadlock|cancel|failed|blocked|timeout|timed_out|heartbeat_stale|session_invalidated|recovery|reconcil|interrupted|unavailable|permission/i.test(event.type),
       ).slice(-20).reverse()
       const stopReasons = relevantEvents.map((event) => {
         const payload = event.payload

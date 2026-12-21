@@ -553,4 +553,178 @@ describe("ParticipantRuntime", () => {
     expect((await teams.getTask(team.id, reviewing.id)).status).toBe("review")
     expect((await teams.get(team.id)).status).toBe("cancelled")
   })
+
+  it("reuses the same Reviewer session and message ID after an ambiguous prompt failure", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Reviewer ambiguous delivery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Reviewable task", description: "Review this result.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation evidence.")
+    let createCalls = 0
+    let promptCalls = 0
+    const promptIDs: string[] = []
+    const context = {
+      session: {
+        create: async () => ({ id: `reviewer_session_${++createCalls}` }),
+        get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        prompt: async ({ id }: { id?: string }) => {
+          promptCalls++
+          promptIDs.push(id ?? "")
+          if (promptCalls === 1) throw new Error("Connection lost after prompt acceptance")
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await expect(runtime.executeReview({ teamID: team.id, taskID: task.id }))
+      .rejects.toThrow("Connection lost")
+    const persisted = await teams.getTask(team.id, task.id)
+    expect(persisted.reviewerSessionID).toBe("reviewer_session_1")
+    expect(persisted.reviewerMessageID).toMatch(/^msg_/)
+
+    await runtime.executeReview({ teamID: team.id, taskID: task.id })
+    expect(createCalls).toBe(1)
+    expect(promptCalls).toBe(2)
+    expect(promptIDs[1]).toBe(promptIDs[0])
+    expect((await teams.getTask(team.id, task.id)).reviewerSessionID).toBe("reviewer_session_1")
+  })
+
+  it("rotates Reviewer session and message ID only after the old session is confirmed missing", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Reviewer confirmed failure" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Reviewable task", description: "Review this result.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation evidence.")
+    let createCalls = 0
+    let promptCalls = 0
+    const promptIDs: string[] = []
+    const context = {
+      session: {
+        create: async () => ({ id: `reviewer_session_${++createCalls}` }),
+        get: async () => { throw new Error("Session not found") },
+        prompt: async ({ id }: { id?: string }) => { promptCalls++; promptIDs.push(id ?? "") },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await expect(runtime.executeReview({ teamID: team.id, taskID: task.id })).resolves.toMatchObject({
+      sessionID: "reviewer_session_1",
+    })
+    const firstID = (await teams.getTask(team.id, task.id)).reviewerMessageID
+    await runtime.executeReview({ teamID: team.id, taskID: task.id })
+    const second = await teams.getTask(team.id, task.id)
+    expect(createCalls).toBe(2)
+    expect(promptCalls).toBe(2)
+    expect(second.reviewerSessionID).toBe("reviewer_session_2")
+    expect(second.reviewerMessageID).not.toBe(firstID)
+    expect(promptIDs[1]).toBe(second.reviewerMessageID)
+  })
+
+  it("reuses the same Coordinator session and message ID after an ambiguous prompt failure", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Coordinator ambiguous delivery" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Approved task", description: "Ready for synthesis.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Verified implementation.")
+    await teams.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })
+    let createCalls = 0
+    let promptCalls = 0
+    const promptIDs: string[] = []
+    const context = {
+      session: {
+        create: async () => ({ id: `coordinator_session_${++createCalls}` }),
+        get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        prompt: async ({ id }: { id?: string }) => {
+          promptCalls++
+          promptIDs.push(id ?? "")
+          if (promptCalls === 1) throw new Error("Connection lost after prompt acceptance")
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await expect(runtime.executeCoordinator({ teamID: team.id })).rejects.toThrow("Connection lost")
+    const persisted = await teams.get(team.id)
+    expect(persisted.coordinatorSessionID).toBe("coordinator_session_1")
+    expect(persisted.coordinatorMessageID).toMatch(/^msg_/)
+
+    await runtime.executeCoordinator({ teamID: team.id })
+    expect(createCalls).toBe(1)
+    expect(promptCalls).toBe(2)
+    expect(promptIDs[1]).toBe(promptIDs[0])
+    expect((await teams.get(team.id)).coordinatorSessionID).toBe("coordinator_session_1")
+  })
+
+  it("rotates Coordinator session and message ID only after the old session is confirmed missing", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Coordinator confirmed failure" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "coordinator", name: "Coordinator", role: "coordinator", soulPath: "agents/coordinator/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Approved task", description: "Ready for synthesis.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Verified implementation.")
+    await teams.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })
+    let createCalls = 0
+    let promptCalls = 0
+    const promptIDs: string[] = []
+    const context = {
+      session: {
+        create: async () => ({ id: `coordinator_session_${++createCalls}` }),
+        get: async () => { throw new Error("Session not found") },
+        prompt: async ({ id }: { id?: string }) => { promptCalls++; promptIDs.push(id ?? "") },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await runtime.executeCoordinator({ teamID: team.id })
+    const firstID = (await teams.get(team.id)).coordinatorMessageID
+    await runtime.executeCoordinator({ teamID: team.id })
+    const second = await teams.get(team.id)
+    expect(createCalls).toBe(2)
+    expect(promptCalls).toBe(2)
+    expect(second.coordinatorSessionID).toBe("coordinator_session_2")
+    expect(second.coordinatorMessageID).not.toBe(firstID)
+    expect(promptIDs[1]).toBe(second.coordinatorMessageID)
+  })
+
 })

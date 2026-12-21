@@ -9,6 +9,7 @@ The package coordinates independent AI participants through separate OpenCode se
 - OpenCode plugin entry point using the 2.2.7 `Plugin.define` contract.
 - Durable team, task, participant-session, and audit-event storage using `context.storage`.
 - Crash-safe session creation for Developer/custom participants, Reviewer, and Coordinator: reserve each `ses_` ID and prompt ID in durable team/task state before `session.create`; pass the reserved ID to OpenCode so retries return the same session even if the create response or process is lost before attachment.
+- Cross-runtime deterministic session reservations: derive `ses_` and prompt `msg_` IDs from the team/owner and a persisted generation, so independent plugin runtimes sharing storage converge on the same reservation without compare-and-swap. Confirmed session invalidation/release advances the generation; this prevents ID divergence but does not make arbitrary shared-storage updates transactional.
 - Team lifecycle validation, participant assignment, task creation, and bounded iteration configuration.
 - One OpenCode session per developer participant, with explicit or inherited model selection.
 - Task delivery through `context.session.prompt`.

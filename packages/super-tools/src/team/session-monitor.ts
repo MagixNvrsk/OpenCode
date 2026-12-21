@@ -94,6 +94,7 @@ export function monitorParticipantSessions(
               team.id,
               task.id,
               "Developer session could not be recovered after restart; retry the task.",
+              { preserveDispatchMessageID: true },
             )
           }
         }

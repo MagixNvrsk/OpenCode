@@ -49,11 +49,11 @@ jobs:
 
       - name: Typecheck GUI Plugins
         working-directory: packages/gui-plugins
-        run: bun run typecheck
+        run: bun check --no-script
 
       - name: Typecheck TUI
         working-directory: packages/tui
-        run: bun run typecheck
+        run: bun check --no-script
 
       - name: Test changed core skill integration
         working-directory: packages/core

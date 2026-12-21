@@ -76,6 +76,62 @@ describe("ParticipantRuntime", () => {
     expect((await teams.listTasks(team.id)).filter((task) => task.status === "running")).toHaveLength(2)
   })
 
+  it("creates a stable participant Git Worktree and opens the session inside it", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Worktree isolation", worktreeIsolation: true })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    const createdDirectories: string[] = []
+    const sessionLocations: string[] = []
+    const context = {
+      location: { project: { id: "project_123", canonical: "C:/projects/opencode" } },
+      worktree: {
+        list: async () => [],
+        create: async (input: { directory: string }) => {
+          createdDirectories.push(input.directory)
+          return { directory: input.directory }
+        },
+        remove: async () => {},
+      },
+      session: {
+        create: async (input: { location?: { directory: string } }) => {
+          sessionLocations.push(input.location?.directory ?? "")
+          return { id: "isolated_developer_session" }
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const sessionID = await runtime.openSession({ teamID: team.id, participantID: "developer" })
+    const participant = (await teams.get(team.id)).participants[0]
+    expect(sessionID).toBe("isolated_developer_session")
+    expect(createdDirectories).toHaveLength(1)
+    expect(sessionLocations).toEqual(createdDirectories)
+    expect(participant?.worktreeDirectory).toBe(createdDirectories[0])
+  })
+
+  it("removes participant worktrees only after execution stops and preserves dirty worktrees by default", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Worktree cleanup", worktreeIsolation: true })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.attachParticipantWorktree(team.id, "developer", "C:/worktrees/developer")
+    const removals: Array<{ directory: string; force: boolean }> = []
+    const context = {
+      location: { project: { id: "project_123", canonical: "C:/projects/opencode" } },
+      worktree: {
+        remove: async (input: { directory: string; force: boolean }) => { removals.push(input) },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await runtime.cleanupTeamWorktrees(team.id)
+    expect(removals).toEqual([{ directory: "C:/worktrees/developer", force: false }])
+    expect((await teams.get(team.id)).participants[0]?.worktreeDirectory).toBeUndefined()
+  })
+
   it("schedules a dependent task after its prerequisite is approved", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Dependency release" })

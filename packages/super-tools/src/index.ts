@@ -8,6 +8,7 @@ import { isSessionExecutionActive } from "./team/session-activity.js"
 import { extractSessionAssistantText } from "./team/session-transcript.js"
 import { parseReviewerDecision } from "./team/reviewer-decision.js"
 import { parseCoordinatorDecision } from "./team/coordinator-decision.js"
+import { resumeAfterReviewerOutcome } from "./team/reviewer-recovery.js"
 
 export { registerSuperToolsRpc } from "./rpc.js"
 export { TeamManager } from "./team/manager.js"
@@ -109,32 +110,7 @@ const SuperTools = Plugin.define({
                   approved: decision.approved,
                 }, task.id)
 
-                if (!decision.approved) {
-                  const currentTeam = await teams.get(team.id)
-                  if (reviewed.attempts >= currentTeam.iterationLimit) {
-                    await teams.blockTask(
-                      team.id,
-                      task.id,
-                      `Iteration limit reached after reviewer rejection: ${decision.feedback}`,
-                    )
-                  } else {
-                    const developer = currentTeam.participants.find((item) => item.id === current.assigneeID)
-                    await participants.executeTask({
-                      teamID: team.id,
-                      taskID: task.id,
-                      ...(developer?.sessionID ? { sourceSessionID: developer.sessionID } : {}),
-                    })
-                  }
-                } else {
-                  const remaining = await teams.listTasks(team.id)
-                  if (remaining.length > 0 && remaining.every((item) => item.status === "completed")) {
-                    const developer = (await teams.get(team.id)).participants.find((item) => item.role === "developer")
-                    await participants.executeCoordinator({
-                      teamID: team.id,
-                      ...(developer?.sessionID ? { sourceSessionID: developer.sessionID } : {}),
-                    })
-                  }
-                }
+                await resumeAfterReviewerOutcome(teams, participants, team.id, task.id)
                 continue
               }
             }
@@ -167,6 +143,23 @@ const SuperTools = Plugin.define({
           })
         } catch (error) {
           await teams.recordEvent(team.id, "task.review_recovery_failed", {
+            taskID: task.id,
+            error: error instanceof Error ? error.message : String(error),
+          }, task.id)
+        }
+      }
+    }
+
+    // A Reviewer decision is durable before its next-stage dispatch. Replay any
+    // already-persisted decision so a host crash in that gap cannot strand work.
+    for (const team of await teams.list()) {
+      if (team.status !== "running") continue
+      for (const task of await teams.listTasks(team.id)) {
+        if (!task.review || (task.status !== "ready" && task.status !== "completed")) continue
+        try {
+          await resumeAfterReviewerOutcome(teams, participants, team.id, task.id)
+        } catch (error) {
+          await teams.recordEvent(team.id, "task.review_followup_recovery_failed", {
             taskID: task.id,
             error: error instanceof Error ? error.message : String(error),
           }, task.id)

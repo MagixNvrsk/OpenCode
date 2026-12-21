@@ -277,6 +277,23 @@ const SuperTools = Plugin.define({
       }
     }
 
+    // Requeue retryable Developer work reconciled during startup. The scheduler
+    // guards active assignees, dependencies, iteration limits, and paused teams.
+    for (const team of await teams.list()) {
+      if (team.status === "running") {
+        await participants.startReadyTasks({ teamID: team.id })
+        const followUp = await teams.nextCoordinatorTask(team.id)
+        if (followUp) {
+          const developer = (await teams.get(team.id)).participants.find((item) => item.id === followUp.assigneeID)
+          await participants.executeTask({
+            teamID: team.id,
+            taskID: followUp.id,
+            ...(developer?.sessionID ? { sourceSessionID: developer.sessionID } : {}),
+          })
+        }
+      }
+    }
+
     return stopMonitor
   },
 })

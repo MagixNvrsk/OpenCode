@@ -238,19 +238,23 @@ export class TeamManager {
    * callers must wait until Developer, Reviewer, and Coordinator work has settled.
    */
   async pauseTeam(teamID: string): Promise<TeamRecord> {
-    const team = await this.get(teamID)
-    if (team.status !== "running") {
-      throw new Error(`Cannot pause a team in ${team.status} state`)
-    }
-    const tasks = await this.store.listTasks(teamID)
-    const activeTask = tasks.find((task) => task.status === "running" || task.status === "review")
-    if (activeTask) {
-      throw new Error(`Cannot pause while task is ${activeTask.status}: ${activeTask.id}`)
-    }
-    if (team.coordinatorSessionID) {
-      throw new Error("Cannot pause while Coordinator execution is active")
-    }
-    return this.setStatus(teamID, "paused")
+    // Keep the safe-point check and transition in the same critical section as
+    // startTask. Otherwise a task can start after the check but before pause.
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      if (team.status !== "running") {
+        throw new Error(`Cannot pause a team in ${team.status} state`)
+      }
+      const tasks = await this.store.listTasks(teamID)
+      const activeTask = tasks.find((task) => task.status === "running" || task.status === "review")
+      if (activeTask) {
+        throw new Error(`Cannot pause while task is ${activeTask.status}: ${activeTask.id}`)
+      }
+      if (team.coordinatorSessionID) {
+        throw new Error("Cannot pause while Coordinator execution is active")
+      }
+      return this.setStatusUnlocked(teamID, "paused")
+    })
   }
 
   /**

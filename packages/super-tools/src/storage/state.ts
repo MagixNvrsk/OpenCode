@@ -51,6 +51,8 @@ export interface TaskRecord {
   reviewerSessionID?: string
   /** Marks tasks proposed by the Coordinator for automatic execution. */
   origin?: "coordinator"
+  /** Source session makes partially persisted follow-up batches resumable. */
+  coordinatorSessionID?: string
   startedAt?: number
   heartbeatAt?: number
   reviewerStartedAt?: number

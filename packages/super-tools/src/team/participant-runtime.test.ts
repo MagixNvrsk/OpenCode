@@ -116,11 +116,14 @@ describe("ParticipantRuntime", () => {
 
     let interruptCalls = 0
     let releaseInterrupt!: () => void
+    let markInterruptStarted!: () => void
     const interruptGate = new Promise<void>((resolve) => { releaseInterrupt = resolve })
+    const interruptStarted = new Promise<void>((resolve) => { markInterruptStarted = resolve })
     const context = {
       session: {
         interrupt: async () => {
           interruptCalls++
+          markInterruptStarted()
           await interruptGate
         },
       },
@@ -128,7 +131,7 @@ describe("ParticipantRuntime", () => {
     const runtime = new ParticipantRuntime(context, teams)
 
     const first = runtime.cancelTeam(team.id)
-    for (let attempt = 0; attempt < 20 && interruptCalls === 0; attempt++) await Promise.resolve()
+    await interruptStarted
     expect(interruptCalls).toBe(1)
 
     const second = runtime.cancelTeam(team.id)

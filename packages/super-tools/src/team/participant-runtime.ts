@@ -195,6 +195,7 @@ export class ParticipantRuntime {
         teamID: input.teamID,
         participantID: task.assigneeID,
         sourceSessionID: input.sourceSessionID,
+        sessionID,
         instructions,
         task: assignment,
       })
@@ -370,13 +371,14 @@ export class ParticipantRuntime {
     teamID: string
     participantID: string
     sourceSessionID?: string
+    sessionID?: string
     instructions: string
     task: string
   }): Promise<{ sessionID: string }> {
     if (!input.instructions.trim()) throw new Error("Participant instructions must not be empty")
     if (!input.task.trim()) throw new Error("Task text must not be empty")
 
-    const sessionID = await this.openSession(input)
+    const sessionID = input.sessionID ?? await this.openSession(input)
     const team = await this.teams.get(input.teamID)
     const participant = this.requireParticipant(team.participants, input.participantID)
 

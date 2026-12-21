@@ -77,6 +77,17 @@ const taskIDInput = {
   additionalProperties: false,
 } as const
 
+const taskAssignInput = {
+  type: "object",
+  properties: {
+    teamID: { type: "string", minLength: 1 },
+    taskID: { type: "string", minLength: 1 },
+    participantID: { type: "string", minLength: 1 },
+  },
+  required: ["teamID", "taskID", "participantID"],
+  additionalProperties: false,
+} as const
+
 const taskResultInput = {
   type: "object",
   properties: {
@@ -149,6 +160,7 @@ const definition = Rpc.define({
     "team.resume": { input: teamIdInput, output: jsonObject },
     "participant.add": { input: participantAddInput, output: jsonObject },
     "task.create": { input: taskCreateInput, output: jsonObject },
+    "task.assign": { input: taskAssignInput, output: jsonObject },
     "task.start": { input: taskIDInput, output: jsonObject },
     "task.execute": { input: taskExecuteInput, output: jsonObject },
     "task.submit_result": { input: taskResultInput, output: jsonObject },
@@ -178,6 +190,7 @@ type TaskCreateArgs = {
   acceptanceCriteria?: string[]
 }
 type TaskIDArgs = { teamID: string; taskID: string }
+type TaskAssignArgs = TaskIDArgs & { participantID: string }
 type TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions?: string }
 type TaskResultArgs = TaskIDArgs & { result: string }
 type TaskReviewArgs = TaskIDArgs & { reviewerID: string; approved: boolean; feedback?: string }
@@ -232,6 +245,14 @@ export async function registerSuperToolsRpc(
     "task.create": async (raw) => {
       const input = raw as TaskCreateArgs
       return teams.createTask(input.teamID, input)
+    },
+    "task.assign": async (raw) => {
+      const input = raw as TaskAssignArgs
+      const task = await teams.assignTask(input.teamID, input.taskID, input.participantID)
+      const startedTasks = (await teams.get(input.teamID)).status === "running"
+        ? await participants.startReadyTasks({ teamID: input.teamID })
+        : []
+      return { task, startedTasks }
     },
     "task.start": async (raw) => {
       const input = raw as TaskIDArgs

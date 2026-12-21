@@ -162,6 +162,24 @@ export class TeamManager {
     if (team.status === "completed" || team.status === "cancelled") {
       throw new Error(`Cannot add tasks to a ${team.status} team`)
     }
+    if (input.assigneeID) {
+      const assignee = team.participants.find((item) => item.id === input.assigneeID)
+      if (!assignee) throw new Error(`Task assignee not found: ${input.assigneeID}`)
+      if (assignee.role !== "developer" && assignee.role !== "custom") {
+        throw new Error("Tasks can only be assigned to developer or custom participants")
+      }
+    }
+    const dependencies = input.dependsOn ?? []
+    if (new Set(dependencies).size !== dependencies.length) {
+      throw new Error("Task dependencies must not contain duplicates")
+    }
+    for (const dependencyID of dependencies) {
+      if (dependencyID === "") throw new Error("Task dependency ID must not be empty")
+      await this.getTask(teamID, dependencyID)
+    }
+    if ((await this.store.listTasks(teamID)).length >= 100) {
+      throw new Error("Team task limit of 100 would be exceeded")
+    }
 
     const now = Date.now()
     const task: TaskRecord = {
@@ -171,7 +189,7 @@ export class TeamManager {
       description: input.description,
       status: "pending",
       assigneeID: input.assigneeID,
-      dependsOn: input.dependsOn ?? [],
+      dependsOn: dependencies,
       acceptanceCriteria: input.acceptanceCriteria ?? [],
       attempts: 0,
       createdAt: now,
@@ -181,6 +199,37 @@ export class TeamManager {
     await this.store.saveTask(task)
     await this.event(teamID, "task.created", { taskID: task.id, title: task.title })
     return task
+  }
+
+  async assignTask(teamID: string, taskID: string, participantID: string): Promise<TaskRecord> {
+    assertNonEmpty(participantID, "Participant ID")
+    const team = await this.get(teamID)
+    if (team.status === "completed" || team.status === "cancelled") {
+      throw new Error(`Cannot assign tasks in a ${team.status} team`)
+    }
+    const participant = team.participants.find((item) => item.id === participantID)
+    if (!participant) throw new Error(`Participant not found: ${participantID}`)
+    if (participant.role !== "developer" && participant.role !== "custom") {
+      throw new Error("Tasks can only be assigned to developer or custom participants")
+    }
+
+    const task = await this.getTask(teamID, taskID)
+    if (task.status !== "pending" && task.status !== "ready" && task.status !== "failed") {
+      throw new Error(`Cannot reassign a task in ${task.status} state`)
+    }
+    const updated: TaskRecord = {
+      ...task,
+      assigneeID: participantID,
+      error: undefined,
+      updatedAt: Date.now(),
+    }
+    await this.store.saveTask(updated)
+    await this.event(teamID, "task.assigned", {
+      taskID,
+      previousAssigneeID: task.assigneeID ?? null,
+      assigneeID: participantID,
+    }, taskID)
+    return updated
   }
 
   async getTask(teamID: string, taskID: string): Promise<TaskRecord> {
@@ -209,8 +258,12 @@ export class TeamManager {
     if (team.status === "paused" || team.status === "completed" || team.status === "cancelled") {
       throw new Error(`Cannot start tasks while team is ${team.status}`)
     }
-    if (task.assigneeID && !team.participants.some((item) => item.id === task.assigneeID)) {
-      throw new Error(`Task assignee not found: ${task.assigneeID}`)
+    if (task.assigneeID) {
+      const assignee = team.participants.find((item) => item.id === task.assigneeID)
+      if (!assignee) throw new Error(`Task assignee not found: ${task.assigneeID}`)
+      if (assignee.role !== "developer" && assignee.role !== "custom") {
+        throw new Error("Tasks can only be assigned to developer or custom participants")
+      }
     }
     for (const dependencyID of task.dependsOn) {
       const dependency = await this.getTask(teamID, dependencyID)

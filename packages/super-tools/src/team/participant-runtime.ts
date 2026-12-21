@@ -172,6 +172,12 @@ export class ParticipantRuntime {
   }): Promise<{ sessionID: string; taskID: string }> {
     const task = await this.teams.getTask(input.teamID, input.taskID)
     if (!task.assigneeID) throw new Error("Task must have an assignee before execution")
+    const team = await this.teams.get(input.teamID)
+    const assignee = team.participants.find((item) => item.id === task.assigneeID)
+    if (!assignee) throw new Error(`Task assignee not found: ${task.assigneeID}`)
+    if (assignee.role !== "developer" && assignee.role !== "custom") {
+      throw new Error("Tasks can only be assigned to developer or custom participants")
+    }
     const sessionID = await this.openSession({
       teamID: input.teamID,
       participantID: task.assigneeID,

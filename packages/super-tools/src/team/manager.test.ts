@@ -305,6 +305,61 @@ describe("TeamManager", () => {
     expect((await manager.getTask(team.id, task.id)).error).toBe("Provider error")
   })
 
+  it("validates task assignees and dependencies when creating tasks", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Task validation" })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const prerequisite = await manager.createTask(team.id, { title: "Prerequisite", description: "" })
+
+    await expect(manager.createTask(team.id, {
+      title: "Unknown owner", description: "", assigneeID: "missing",
+    })).rejects.toThrow("Task assignee not found: missing")
+    await expect(manager.createTask(team.id, {
+      title: "Reviewer owner", description: "", assigneeID: "reviewer",
+    })).rejects.toThrow("developer or custom")
+    await expect(manager.createTask(team.id, {
+      title: "Unknown dependency", description: "", dependsOn: ["missing"],
+    })).rejects.toThrow("Task not found: missing")
+    await expect(manager.createTask(team.id, {
+      title: "Duplicate dependency", description: "", dependsOn: [prerequisite.id, prerequisite.id],
+    })).rejects.toThrow("must not contain duplicates")
+  })
+
+  it("assigns and reassigns unstarted tasks and records the change", async () => {
+    const manager = createManager()
+    const team = await manager.create({ name: "Task assignment" })
+    await manager.addParticipant(team.id, {
+      id: "developer_a", name: "Developer A", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "developer_b", name: "Developer B", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await manager.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    const task = await manager.createTask(team.id, { title: "Unassigned", description: "" })
+
+    await expect(manager.assignTask(team.id, task.id, "missing")).rejects.toThrow("Participant not found: missing")
+    await expect(manager.assignTask(team.id, task.id, "reviewer")).rejects.toThrow("developer or custom")
+
+    const assigned = await manager.assignTask(team.id, task.id, "developer_a")
+    expect(assigned.assigneeID).toBe("developer_a")
+    const reassigned = await manager.assignTask(team.id, task.id, "developer_b")
+    expect(reassigned.assigneeID).toBe("developer_b")
+    const events = await manager.listEvents(team.id)
+    expect(events.filter((event) => event.type === "task.assigned")).toHaveLength(2)
+    expect(events.at(-1)?.payload).toMatchObject({
+      taskID: task.id,
+      previousAssigneeID: "developer_a",
+      assigneeID: "developer_b",
+    })
+
+    await manager.startTask(team.id, task.id)
+    await expect(manager.assignTask(team.id, task.id, "developer_a")).rejects.toThrow("Cannot reassign a task in running state")
+  })
+
   it("starts a team only after tasks exist and allows an idempotent start", async () => {
     const manager = createManager()
     const team = await manager.create({ name: "Team start" })

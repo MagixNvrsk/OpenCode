@@ -13,7 +13,8 @@ The package coordinates independent AI participants through separate OpenCode se
 - Task delivery through `context.session.prompt`.
 - Automatic loading of each participant editable `soul.md` from the package role directory, with optional per-call instruction overrides.
 - Task lifecycle: pending/ready/failed → running → review → completed, with rejected reviews returning tasks to ready.
-- Dependency checks and per-participant single-running-task guard.
+- Dependency checks, validated task dependencies, and per-participant single-running-task guard.
+- Tasks can be left unassigned during planning, then assigned or reassigned to a Developer/custom participant with `task.assign`; assignment immediately wakes the scheduler for a running team.
 - Reviewer identity validation: only a participant with the `reviewer` role can review submitted results.
 - Automatic assistant-text collection from current OpenCode `session.text.started` / `session.text.ended` events, preserving message and text-block order; on completion, the monitor prefers the durable `session.context` transcript to recover text events missed during startup.
 - Automatic Developer → Reviewer → Developer revision loop. Each review gets a task-bound isolated OpenCode session.
@@ -49,6 +50,7 @@ The package coordinates independent AI participants through separate OpenCode se
 | `participant.open` | Create or reuse a participant session |
 | `participant.send` | Send role instructions and an assignment |
 | `task.create` | Create a task with criteria and dependencies |
+| `task.assign` | Assign or reassign a pending, ready, or failed task to a Developer or custom participant; immediately schedules it when the team is running |
 | `task.start` | Mark a task as running after dependency checks |
 | `task.execute` | Start an assigned participant and automatically collect its result |
 | `task.submit_result` | Manually submit a result for review |
@@ -105,6 +107,6 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 ## Next milestones
 
 1. Add end-to-end orchestration tests for restart recovery, transcript replay, and event ordering.
-2. Add richer human approval controls and explicit handling for dependency deadlocks or tasks without an eligible assignee.
+2. Add richer human approval controls and scheduling diagnostics for dependency deadlocks or tasks without an eligible assignee.
 3. Add timeout handling and stronger end-to-end cancellation race tests.
 4. Add Git Worktree isolation and separate Desktop GUI/TUI adapters.

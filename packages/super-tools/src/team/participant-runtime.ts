@@ -93,12 +93,7 @@ export class ParticipantRuntime {
   }
 
   private async cancelTeamOnce(teamID: string): Promise<{ interruptedSessions: number; failedTasks: number }> {
-    const team = await this.teams.get(teamID)
-    if (team.status === "completed" || team.status === "cancelled") {
-      throw new Error(`Cannot cancel a ${team.status} team`)
-    }
-
-    const tasks = await this.teams.listTasks(teamID)
+    const { team, tasks } = await this.teams.beginCancellation(teamID)
     const sessionIDs = new Set<string>()
     for (const task of tasks) {
       if (task.status === "running" && task.assigneeID) {
@@ -109,9 +104,7 @@ export class ParticipantRuntime {
     }
     if (team.coordinatorSessionID) sessionIDs.add(team.coordinatorSessionID)
 
-    // Persist cancellation before awaiting interrupts so late execution callbacks
-    // immediately lose authorization to submit results or review decisions.
-    await this.teams.setStatus(teamID, "cancelled")
+    // Cancellation is already persisted atomically with the active-task snapshot.
 
     let interruptedSessions = 0
     for (const sessionID of sessionIDs) {

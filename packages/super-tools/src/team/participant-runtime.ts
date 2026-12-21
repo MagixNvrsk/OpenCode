@@ -484,7 +484,7 @@ export class ParticipantRuntime {
     let model = coordinator.model
       ? { providerID: coordinator.model.providerID, id: coordinator.model.modelID }
       : undefined
-    if (!model && input.sourceSessionID) {
+    if (!sessionID && !model && input.sourceSessionID) {
       const source = await this.context.session.get({ sessionID: input.sourceSessionID })
       if (source.model) {
         model = {

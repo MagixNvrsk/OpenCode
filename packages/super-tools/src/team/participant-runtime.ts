@@ -382,12 +382,14 @@ export class ParticipantRuntime {
 
     let sessionID = task.reviewerSessionID
     let messageID = task.reviewerMessageID
+    let reviewerGeneration = task.reviewerSessionGeneration ?? 0
     if (sessionID) {
       try {
         await this.context.session.get({ sessionID })
       } catch (error) {
         if (!isMissingSessionError(error)) throw error
-        await this.teams.releaseReviewSession(input.teamID, task.id, sessionID, "session_missing")
+        const released = await this.teams.releaseReviewSession(input.teamID, task.id, sessionID, "session_missing")
+        reviewerGeneration = released.reviewerSessionGeneration ?? reviewerGeneration + 1
         sessionID = undefined
         messageID = undefined
       }
@@ -411,8 +413,8 @@ export class ParticipantRuntime {
         input.teamID,
         task.id,
         reviewer.id,
-        task.pendingReviewerSessionID ?? reservationID("ses", "reviewer", input.teamID, task.id, task.reviewerSessionGeneration ?? 0),
-        messageID ?? reservationID("msg", "reviewer-prompt", input.teamID, task.id, task.reviewerSessionGeneration ?? 0),
+        task.pendingReviewerSessionID ?? reservationID("ses", "reviewer", input.teamID, task.id, reviewerGeneration),
+        messageID ?? reservationID("msg", "reviewer-prompt", input.teamID, task.id, reviewerGeneration),
       )
       const created = await this.context.session.create({
         id: reservation.sessionID,
@@ -484,12 +486,14 @@ export class ParticipantRuntime {
     if (team.status !== "running") throw new Error(`Cannot coordinate a team in ${team.status} state`)
     let sessionID = team.coordinatorSessionID
     let messageID = team.coordinatorMessageID
+    let coordinatorGeneration = team.coordinatorSessionGeneration ?? 0
     if (sessionID) {
       try {
         await this.context.session.get({ sessionID })
       } catch (error) {
         if (!isMissingSessionError(error)) throw error
-        await this.teams.releaseCoordinatorSession(input.teamID, sessionID, "session_missing")
+        const released = await this.teams.releaseCoordinatorSession(input.teamID, sessionID, "session_missing")
+        coordinatorGeneration = released.coordinatorSessionGeneration ?? coordinatorGeneration + 1
         sessionID = undefined
         messageID = undefined
       }
@@ -524,8 +528,8 @@ export class ParticipantRuntime {
     if (!sessionID) {
       const reservation = await this.teams.reserveCoordinatorSession(
         input.teamID,
-        team.pendingCoordinatorSessionID ?? reservationID("ses", "coordinator", input.teamID, input.teamID, team.coordinatorSessionGeneration ?? 0),
-        messageID ?? reservationID("msg", "coordinator-prompt", input.teamID, input.teamID, team.coordinatorSessionGeneration ?? 0),
+        team.pendingCoordinatorSessionID ?? reservationID("ses", "coordinator", input.teamID, input.teamID, coordinatorGeneration),
+        messageID ?? reservationID("msg", "coordinator-prompt", input.teamID, input.teamID, coordinatorGeneration),
       )
       const created = await this.context.session.create({
         id: reservation.sessionID,

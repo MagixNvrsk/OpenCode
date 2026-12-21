@@ -427,11 +427,11 @@ export class TeamManager {
     return undefined
   }
 
-  async attachCoordinatorSession(teamID: string, sessionID: string): Promise<TeamRecord> {
-    return this.withTeamLock(teamID, () => this.attachCoordinatorSessionUnlocked(teamID, sessionID))
+  async attachCoordinatorSession(teamID: string, sessionID: string, messageID: string): Promise<TeamRecord> {
+    return this.withTeamLock(teamID, () => this.attachCoordinatorSessionUnlocked(teamID, sessionID, messageID))
   }
 
-  private async attachCoordinatorSessionUnlocked(teamID: string, sessionID: string): Promise<TeamRecord> {
+  private async attachCoordinatorSessionUnlocked(teamID: string, sessionID: string, messageID: string): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.status !== "running") throw new Error(`Cannot start coordinator while team is ${team.status}`)
     if (team.coordinatorSessionID) throw new Error("A coordinator session is already assigned to this team")
@@ -439,6 +439,7 @@ export class TeamManager {
     const updated = {
       ...team,
       coordinatorSessionID: sessionID,
+      coordinatorMessageID: messageID,
       coordinatorStartedAt: now,
       coordinatorHeartbeatAt: now,
       updatedAt: now,
@@ -454,6 +455,7 @@ export class TeamManager {
     const updated = {
       ...team,
       coordinatorSessionID: undefined,
+      coordinatorMessageID: undefined,
       coordinatorStartedAt: undefined,
       coordinatorHeartbeatAt: undefined,
       updatedAt: Date.now(),
@@ -565,6 +567,9 @@ export class TeamManager {
     const updated = {
       ...team,
       coordinatorSessionID: undefined,
+      coordinatorMessageID: undefined,
+      coordinatorStartedAt: undefined,
+      coordinatorHeartbeatAt: undefined,
       coordinatorOutcome: "needs_attention" as const,
       finalReport: report.trim(),
       updatedAt: Date.now(),
@@ -597,11 +602,24 @@ export class TeamManager {
       .sort((left, right) => left.createdAt - right.createdAt)[0]
   }
 
-  async attachReviewSession(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
-    return this.withTeamLock(teamID, () => this.attachReviewSessionUnlocked(teamID, taskID, reviewerID, sessionID))
+  async attachReviewSession(
+    teamID: string,
+    taskID: string,
+    reviewerID: string,
+    sessionID: string,
+    messageID: string,
+  ): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, () =>
+      this.attachReviewSessionUnlocked(teamID, taskID, reviewerID, sessionID, messageID))
   }
 
-  private async attachReviewSessionUnlocked(teamID: string, taskID: string, reviewerID: string, sessionID: string): Promise<TaskRecord> {
+  private async attachReviewSessionUnlocked(
+    teamID: string,
+    taskID: string,
+    reviewerID: string,
+    sessionID: string,
+    messageID: string,
+  ): Promise<TaskRecord> {
     const task = await this.getTask(teamID, taskID)
     if (task.status !== "review") throw new Error(`Cannot attach a reviewer session to a task in ${task.status} state`)
     const team = await this.get(teamID)
@@ -613,6 +631,7 @@ export class TeamManager {
       ...task,
       reviewerID,
       reviewerSessionID: sessionID,
+      reviewerMessageID: messageID,
       reviewerStartedAt: now,
       reviewerHeartbeatAt: now,
       updatedAt: now,
@@ -620,6 +639,24 @@ export class TeamManager {
     await this.store.saveTask(updated)
     await this.event(teamID, "task.reviewer_session_attached", { taskID, reviewerID, sessionID }, taskID)
     return updated
+  }
+
+  async releaseReviewSession(teamID: string, taskID: string, sessionID: string, reason: string): Promise<TaskRecord> {
+    return this.withTeamLock(teamID, async () => {
+      const task = await this.getTask(teamID, taskID)
+      if (task.reviewerSessionID !== sessionID) return task
+      const updated = {
+        ...task,
+        reviewerSessionID: undefined,
+        reviewerMessageID: undefined,
+        reviewerStartedAt: undefined,
+        reviewerHeartbeatAt: undefined,
+        updatedAt: Date.now(),
+      }
+      await this.store.saveTask(updated)
+      await this.event(teamID, "task.reviewer_session_released", { taskID, sessionID, reason }, taskID)
+      return updated
+    })
   }
 
   /** Persist meaningful activity without producing an audit entry for every text block. */

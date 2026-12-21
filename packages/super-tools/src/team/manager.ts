@@ -568,7 +568,7 @@ export class TeamManager {
     if (team.coordinatorOutcome === outcome && team.finalReport === report.trim()) {
       // A crash may occur after persisting a completed outcome but before the
       // terminal team transition. Replay must finish that transition.
-      if (outcome === "completed" && team.status === "running") return this.setStatus(teamID, "completed")
+      if (outcome === "completed" && team.status === "running") return this.setStatusUnlocked(teamID, "completed")
       return team
     }
     const updated = { ...team, coordinatorOutcome: outcome, finalReport: report.trim(), updatedAt: Date.now() }

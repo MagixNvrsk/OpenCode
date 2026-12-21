@@ -162,4 +162,58 @@ describe("team.inspect RPC integration", () => {
       expect.objectContaining({ participant: "Developer", state: "disabled" }),
     ])
   })
+  it("reports stale heartbeat and execution timeout in the full inspection response", async () => {
+    const harness = createHarness(async () => ({
+      time: { busy: Date.now(), idle: Date.now() - 1 },
+    }))
+    const team = await harness.teams.create({
+      name: "Execution health inspection",
+      heartbeatTimeoutMs: 1_000,
+      executionTimeoutMs: 3_000,
+    })
+    await harness.teams.addParticipant(team.id, {
+      id: "stale-worker", name: "Stale worker", role: "developer",
+      soulPath: "agents/developer/soul.md", sessionID: "stale_session",
+    })
+    await harness.teams.addParticipant(team.id, {
+      id: "timed-out-worker", name: "Timed out worker", role: "developer",
+      soulPath: "agents/developer/soul.md", sessionID: "timeout_session",
+    })
+    const staleTask = await harness.teams.createTask(team.id, {
+      title: "Stale heartbeat", description: "Heartbeat is old but execution is within its timeout.",
+      assigneeID: "stale-worker",
+    })
+    const timeoutTask = await harness.teams.createTask(team.id, {
+      title: "Execution timeout", description: "Execution exceeded its timeout despite a recent heartbeat.",
+      assigneeID: "timed-out-worker",
+    })
+    await harness.teams.startTeam(team.id)
+    await harness.teams.startTask(team.id, staleTask.id)
+    await harness.teams.startTask(team.id, timeoutTask.id)
+
+    const checkedAt = Date.now()
+    await harness.store.saveTask({
+      ...staleTask, status: "running",
+      startedAt: checkedAt - 1_500, heartbeatAt: checkedAt - 1_200,
+      updatedAt: checkedAt,
+    })
+    await harness.store.saveTask({
+      ...timeoutTask, status: "running",
+      startedAt: checkedAt - 4_000, heartbeatAt: checkedAt - 100,
+      updatedAt: checkedAt,
+    })
+
+    const result = await harness.inspect(team.id) as {
+      sessions: Array<{ sessionID: string; executionHealth?: string; state: string }>
+    }
+    expect(result.sessions).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        sessionID: "stale_session", state: "active", executionHealth: "heartbeat_stale",
+      }),
+      expect.objectContaining({
+        sessionID: "timeout_session", state: "active", executionHealth: "timed_out",
+      }),
+    ]))
+  })
+
 })

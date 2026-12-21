@@ -537,4 +537,58 @@ describe("participant session monitor", () => {
     }
   })
 
+  it("interrupts a hard-timed-out Developer session and recovers the task", async () => {
+    const teams = createManager()
+    const team = await teams.create({
+      name: "Hard timeout",
+      executionTimeoutMs: 1_000,
+      heartbeatTimeoutMs: 1_000,
+    })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.attachSession(team.id, "developer", "timeout_developer_session")
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Bounded execution", description: "The watchdog must interrupt this session.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+
+    let queue: ReturnType<typeof createEventQueue> | undefined
+    let interruptCalls = 0
+    const context = {
+      event: {
+        subscribe: ({ signal }: { signal: AbortSignal }) => {
+          queue = createEventQueue(signal)
+          return queue
+        },
+      },
+      session: {
+        get: async () => ({ time: { busy: 10, idle: 5 } }),
+        interrupt: async () => { interruptCalls++ },
+        context: async () => [],
+      },
+    } as unknown as Pick<Plugin.Context, "event" | "session">
+    const participants = {
+      startReadyTasks: async () => [],
+    } as unknown as ParticipantRuntime
+    const stop = monitorParticipantSessions(context, teams, participants, {
+      watchdogIntervalMs: 2,
+      now: () => Date.now() + 2_000,
+    })
+
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if ((await teams.getTask(team.id, task.id)).status === "failed") break
+        await new Promise((resolve) => setTimeout(resolve, 2))
+      }
+      expect((await teams.getTask(team.id, task.id)).status).toBe("failed")
+      expect(interruptCalls).toBe(1)
+      expect((await teams.listEvents(team.id)).map((event) => event.type))
+        .toContain("task.execution_recovered")
+    } finally {
+      stop()
+    }
+  })
+
 })

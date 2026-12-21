@@ -5,7 +5,7 @@ import { ParticipantRuntime } from "./team/participant-runtime.js"
 import { TeamManager } from "./team/manager.js"
 import { monitorParticipantSessions } from "./team/session-monitor.js"
 import { isSessionExecutionActive } from "./team/session-activity.js"
-import { extractSessionAssistantText } from "./team/session-transcript.js"
+import { extractLatestSessionAssistantText } from "./team/session-transcript.js"
 import { parseReviewerDecision } from "./team/reviewer-decision.js"
 import { parseCoordinatorDecision } from "./team/coordinator-decision.js"
 import { resumeAfterReviewerOutcome } from "./team/reviewer-recovery.js"
@@ -88,7 +88,7 @@ const SuperTools = Plugin.define({
         if (previousSessionID && reviewer && previousSessionExists) {
           try {
             const messages = await context.session.context({ sessionID: previousSessionID })
-            const transcript = extractSessionAssistantText(messages)
+            const transcript = extractLatestSessionAssistantText(messages)
             if (transcript) {
               const decision = parseReviewerDecision(transcript)
               const current = await teams.getTask(team.id, task.id)
@@ -208,7 +208,7 @@ const SuperTools = Plugin.define({
         if (previousSessionExists) {
           try {
             const messages = await context.session.context({ sessionID: previousSessionID })
-            const transcript = extractSessionAssistantText(messages)
+            const transcript = extractLatestSessionAssistantText(messages)
             if (transcript) {
               const decision = parseCoordinatorDecision(transcript)
               const report = [

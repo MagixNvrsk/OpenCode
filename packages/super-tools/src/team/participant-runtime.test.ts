@@ -101,6 +101,47 @@ describe("ParticipantRuntime", () => {
     expect(prompts).toHaveLength(1)
   })
 
+  it("coalesces concurrent cancellation requests into one interrupt pass", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Concurrent cancellation" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.attachSession(team.id, "developer", "developer_session")
+    await teams.startTeam(team.id)
+    const task = await teams.createTask(team.id, {
+      title: "Active task", description: "Cancel exactly once.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+
+    let interruptCalls = 0
+    let releaseInterrupt!: () => void
+    const interruptGate = new Promise<void>((resolve) => { releaseInterrupt = resolve })
+    const context = {
+      session: {
+        interrupt: async () => {
+          interruptCalls++
+          await interruptGate
+        },
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    const first = runtime.cancelTeam(team.id)
+    for (let attempt = 0; attempt < 20 && interruptCalls === 0; attempt++) await Promise.resolve()
+    expect(interruptCalls).toBe(1)
+
+    const second = runtime.cancelTeam(team.id)
+    releaseInterrupt()
+    const [firstResult, secondResult] = await Promise.all([first, second])
+
+    expect(secondResult).toEqual(firstResult)
+    expect(firstResult).toEqual({ interruptedSessions: 1, failedTasks: 1 })
+    expect(interruptCalls).toBe(1)
+    expect((await teams.getTask(team.id, task.id)).status).toBe("failed")
+    expect((await teams.get(team.id)).status).toBe("cancelled")
+  })
+
   it("revokes team work before interrupting Developer, Reviewer, and Coordinator sessions", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Cancellation propagation" })

@@ -250,7 +250,7 @@ export class ParticipantRuntime {
       participant.pendingSessionID ?? `ses_${randomUUID().replaceAll("-", "")}`,
     )
     const created = await this.context.session.create({
-      id: sessionID as NonNullable<Parameters<Plugin.Context["session"]["create"]>[0]["id"]>,
+      id: sessionID,
       title: `[${team.name}] ${participant.name}`,
       ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
       ...(model ? { model } : {}),
@@ -405,7 +405,7 @@ export class ParticipantRuntime {
         messageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
       )
       const created = await this.context.session.create({
-        id: reservation.sessionID as NonNullable<Parameters<Plugin.Context["session"]["create"]>[0]["id"]>,
+        id: reservation.sessionID,
         title: `[${team.name}] Review: ${task.title}`,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),
@@ -518,7 +518,7 @@ export class ParticipantRuntime {
         messageID ?? `msg_${randomUUID().replaceAll("-", "")}`,
       )
       const created = await this.context.session.create({
-        id: reservation.sessionID as NonNullable<Parameters<Plugin.Context["session"]["create"]>[0]["id"]>,
+        id: reservation.sessionID,
         title: `[${team.name}] Final coordination`,
         ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
         ...(model ? { model } : {}),

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -230,7 +231,7 @@ export class ParticipantRuntime {
     let model = participant.model
       ? { providerID: participant.model.providerID, id: participant.model.modelID }
       : undefined
-    if (!model && input.sourceSessionID) {
+    if (!sessionID && !model && input.sourceSessionID) {
       const source = await this.context.session.get({ sessionID: input.sourceSessionID })
       if (source.model) {
         model = {
@@ -361,10 +362,23 @@ export class ParticipantRuntime {
       throw new Error("No reviewer participant is configured for this team")
     }
 
+    let sessionID = task.reviewerSessionID
+    let messageID = task.reviewerMessageID
+    if (sessionID) {
+      try {
+        await this.context.session.get({ sessionID })
+      } catch (error) {
+        if (!isMissingSessionError(error)) throw error
+        await this.teams.releaseReviewSession(input.teamID, task.id, sessionID, "session_missing")
+        sessionID = undefined
+        messageID = undefined
+      }
+    }
+
     let model = reviewer.model
       ? { providerID: reviewer.model.providerID, id: reviewer.model.modelID }
       : undefined
-    if (!model && input.sourceSessionID) {
+    if (!sessionID && !model && input.sourceSessionID) {
       const source = await this.context.session.get({ sessionID: input.sourceSessionID })
       if (source.model) {
         model = {
@@ -374,12 +388,20 @@ export class ParticipantRuntime {
         }
       }
     }
-    const created = await this.context.session.create({
-      title: `[${team.name}] Review: ${task.title}`,
-      ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
-      ...(model ? { model } : {}),
-    })
-    await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, created.id)
+    if (!sessionID) {
+      const created = await this.context.session.create({
+        title: \`[\${team.name}] Review: \${task.title}\`,
+        ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
+        ...(model ? { model } : {}),
+      })
+      sessionID = created.id
+      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, sessionID, messageID)
+    } else if (!messageID) {
+      // Upgrade legacy persisted sessions before dispatching a prompt.
+      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      await this.teams.attachReviewSession(input.teamID, task.id, reviewer.id, sessionID, messageID)
+    }
 
     const instructions = await this.loadInstructions(reviewer.soulPath)
     const reviewPrompt = [
@@ -406,8 +428,8 @@ export class ParticipantRuntime {
       "Do not wrap the JSON in prose.",
     ].join("\n")
 
-    await this.dispatchPrompt(input.teamID, created.id, reviewPrompt)
-    return { sessionID: created.id, taskID: task.id }
+    await this.dispatchPrompt(input.teamID, sessionID, reviewPrompt, messageID)
+    return { sessionID, taskID: task.id }
   }
 
   async executeCoordinator(input: {
@@ -434,7 +456,18 @@ export class ParticipantRuntime {
   }): Promise<{ sessionID: string }> {
     const team = await this.teams.get(input.teamID)
     if (team.status !== "running") throw new Error(`Cannot coordinate a team in ${team.status} state`)
-    if (team.coordinatorSessionID) throw new Error("Coordinator has already been started for this team")
+    let sessionID = team.coordinatorSessionID
+    let messageID = team.coordinatorMessageID
+    if (sessionID) {
+      try {
+        await this.context.session.get({ sessionID })
+      } catch (error) {
+        if (!isMissingSessionError(error)) throw error
+        await this.teams.releaseCoordinatorSession(input.teamID, sessionID, "session_missing")
+        sessionID = undefined
+        messageID = undefined
+      }
+    }
     const coordinator = team.participants.find((item) => item.role === "coordinator")
     if (!coordinator) {
       await this.teams.recordEvent(input.teamID, "team.coordinator_unavailable", {
@@ -462,12 +495,20 @@ export class ParticipantRuntime {
       }
     }
 
-    const created = await this.context.session.create({
-      title: `[${team.name}] Final coordination`,
-      ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
-      ...(model ? { model } : {}),
-    })
-    await this.teams.attachCoordinatorSession(input.teamID, created.id)
+    if (!sessionID) {
+      const created = await this.context.session.create({
+        title: \`[\${team.name}] Final coordination\`,
+        ...(input.sourceSessionID ? { parentID: input.sourceSessionID } : {}),
+        ...(model ? { model } : {}),
+      })
+      sessionID = created.id
+      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      await this.teams.attachCoordinatorSession(input.teamID, sessionID, messageID)
+    } else if (!messageID) {
+      // Upgrade legacy persisted sessions before dispatching a prompt.
+      messageID = \`msg_\${randomUUID().replaceAll("-", "")}\`
+      await this.teams.attachCoordinatorSession(input.teamID, sessionID, messageID)
+    }
     const instructions = await this.loadInstructions(coordinator.soulPath)
     const taskSummary = tasks.map((task) => ({
       id: task.id,
@@ -503,8 +544,8 @@ export class ParticipantRuntime {
       "Do not wrap the JSON in prose.",
     ].join("\n")
 
-    await this.dispatchPrompt(input.teamID, created.id, prompt)
-    return { sessionID: created.id }
+    await this.dispatchPrompt(input.teamID, sessionID, prompt, messageID)
+    return { sessionID }
   }
 
   async sendTask(input: {

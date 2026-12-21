@@ -60,6 +60,7 @@ describe("ParticipantRuntime", () => {
     const context = {
       session: {
         create: async () => ({ id: `session_${++nextSession}` }),
+        update: async () => {},
         prompt: async (input: { sessionID: string; id?: string }) => { prompts.push(input) },
       },
     } as unknown as Plugin.Context
@@ -100,6 +101,7 @@ describe("ParticipantRuntime", () => {
     const context = {
       session: {
         create: async () => ({ id: `session_${++nextSession}` }),
+        update: async () => {},
         prompt: async ({ sessionID }: { sessionID: string }) => { prompts.push(sessionID) },
       },
     } as unknown as Plugin.Context
@@ -299,6 +301,7 @@ describe("ParticipantRuntime", () => {
           await createGate
           return { id: "developer_session" }
         },
+        update: async () => {},
         prompt: async () => { promptCalls++ },
       },
     } as unknown as Plugin.Context
@@ -356,6 +359,7 @@ describe("ParticipantRuntime", () => {
           }
           return session
         },
+        update: async () => {},
         prompt: async () => { promptCalls++ },
       },
     } as unknown as Plugin.Context
@@ -410,6 +414,7 @@ describe("ParticipantRuntime", () => {
           await createGate
           return { id: "reviewer_session" }
         },
+        update: async () => {},
         prompt: async () => { promptCalls++ },
       },
     } as unknown as Plugin.Context
@@ -470,6 +475,7 @@ describe("ParticipantRuntime", () => {
           }
           return session
         },
+        update: async () => {},
         prompt: async () => { promptCalls++ },
       },
     } as unknown as Plugin.Context
@@ -528,6 +534,7 @@ describe("ParticipantRuntime", () => {
           await createGate
           return { id: "coordinator_session" }
         },
+        update: async () => {},
         prompt: async () => { promptCalls++ },
       },
     } as unknown as Plugin.Context
@@ -650,6 +657,7 @@ describe("ParticipantRuntime", () => {
     const context = {
       session: {
         interrupt: async () => {},
+        update: async () => {},
         prompt: async () => { promptCalls++ },
       },
     } as unknown as Plugin.Context
@@ -761,6 +769,7 @@ describe("ParticipantRuntime", () => {
           createInput = input
           return { id: "reviewer_read_only_session" }
         },
+        update: async () => {},
         prompt: async () => {},
       },
     } as unknown as Plugin.Context
@@ -795,6 +804,48 @@ describe("ParticipantRuntime", () => {
     expect(effect("webfetch")).toBe("deny")
   })
 
+  it("reapplies read-only permissions before reusing a persisted Reviewer session", async () => {
+    const teams = createManager()
+    const team = await teams.create({ name: "Legacy Reviewer permissions" })
+    await teams.addParticipant(team.id, {
+      id: "developer", name: "Developer", role: "developer", soulPath: "agents/developer/soul.md",
+    })
+    await teams.addParticipant(team.id, {
+      id: "reviewer", name: "Reviewer", role: "reviewer", soulPath: "agents/reviewer/soul.md",
+    })
+    await teams.setStatus(team.id, "running")
+    const task = await teams.createTask(team.id, {
+      title: "Existing review", description: "Reuse a session created before permission enforcement.", assigneeID: "developer",
+    })
+    await teams.startTask(team.id, task.id)
+    await teams.submitTaskResult(team.id, task.id, "Implementation evidence.")
+    await teams.attachReviewSession(team.id, task.id, "reviewer", "legacy_reviewer_session", "legacy_reviewer_message")
+
+    let createCalls = 0
+    let updateInput: { sessionID: string; permissions?: Array<{ action: string; resource: string; effect: "allow" | "deny" | "ask" }> } | undefined
+    const context = {
+      session: {
+        create: async () => { createCalls++; return { id: "unexpected_new_session" } },
+        get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        update: async (input: typeof updateInput) => { updateInput = input },
+        prompt: async () => {},
+      },
+    } as unknown as Plugin.Context
+    const runtime = new ParticipantRuntime(context, teams)
+
+    await runtime.executeReview({ teamID: team.id, taskID: task.id })
+
+    expect(createCalls).toBe(0)
+    expect(updateInput?.sessionID).toBe("legacy_reviewer_session")
+    expect(updateInput?.permissions?.[0]).toEqual({ action: "*", resource: "*", effect: "deny" })
+    expect(updateInput?.permissions?.slice(1)).toEqual([
+      { action: "read", resource: "*", effect: "allow" },
+      { action: "glob", resource: "*", effect: "allow" },
+      { action: "grep", resource: "*", effect: "allow" },
+      { action: "skill", resource: "*", effect: "allow" },
+    ])
+  })
+
   it("reuses the same Reviewer session and message ID after an ambiguous prompt failure", async () => {
     const teams = createManager()
     const team = await teams.create({ name: "Reviewer ambiguous delivery" })
@@ -817,6 +868,7 @@ describe("ParticipantRuntime", () => {
       session: {
         create: async () => ({ id: `reviewer_session_${++createCalls}` }),
         get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        update: async () => {},
         prompt: async ({ id }: { id?: string }) => {
           promptCalls++
           promptIDs.push(id ?? "")
@@ -861,6 +913,7 @@ describe("ParticipantRuntime", () => {
       session: {
         create: async () => ({ id: `reviewer_session_${++createCalls}` }),
         get: async () => { throw new Error("Session not found") },
+        update: async () => {},
         prompt: async ({ id }: { id?: string }) => { promptCalls++; promptIDs.push(id ?? "") },
       },
     } as unknown as Plugin.Context
@@ -906,6 +959,7 @@ describe("ParticipantRuntime", () => {
       session: {
         create: async () => ({ id: `coordinator_session_${++createCalls}` }),
         get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        update: async () => {},
         prompt: async ({ id }: { id?: string }) => {
           promptCalls++
           promptIDs.push(id ?? "")
@@ -953,6 +1007,7 @@ describe("ParticipantRuntime", () => {
       session: {
         create: async () => ({ id: `coordinator_session_${++createCalls}` }),
         get: async () => { throw new Error("Session not found") },
+        update: async () => {},
         prompt: async ({ id }: { id?: string }) => { promptCalls++; promptIDs.push(id ?? "") },
       },
     } as unknown as Plugin.Context
@@ -990,6 +1045,7 @@ describe("ParticipantRuntime", () => {
       session: {
         create: async () => ({ id: `developer_session_${++createCalls}` }),
         get: async ({ sessionID }: { sessionID: string }) => ({ id: sessionID }),
+        update: async () => {},
         prompt: async ({ id }: { id?: string }) => {
           promptCalls++
           promptIDs.push(id ?? "")

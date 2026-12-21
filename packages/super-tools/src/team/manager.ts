@@ -427,7 +427,7 @@ export class TeamManager {
     return undefined
   }
 
-  async attachCoordinatorSession(teamID: string, sessionID: string, messageID: string): Promise<TeamRecord> {
+  async attachCoordinatorSession(teamID: string, sessionID: string, messageID = `msg_${randomUUID().replaceAll("-", "")}`): Promise<TeamRecord> {
     return this.withTeamLock(teamID, () => this.attachCoordinatorSessionUnlocked(teamID, sessionID, messageID))
   }
 
@@ -607,7 +607,7 @@ export class TeamManager {
     taskID: string,
     reviewerID: string,
     sessionID: string,
-    messageID: string,
+    messageID = `msg_${randomUUID().replaceAll("-", "")}`,
   ): Promise<TaskRecord> {
     return this.withTeamLock(teamID, () =>
       this.attachReviewSessionUnlocked(teamID, taskID, reviewerID, sessionID, messageID))

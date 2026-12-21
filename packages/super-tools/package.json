@@ -17,6 +17,7 @@
     "@types/bun": "catalog:"
   },
   "exports": {
+    ".": "./src/index.ts",
     "./rpc": "./src/rpc.ts",
     "./tui": "./src/tui.ts"
   }

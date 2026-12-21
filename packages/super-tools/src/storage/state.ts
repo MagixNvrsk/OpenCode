@@ -14,6 +14,8 @@ export interface ParticipantDefinition {
   sessionID?: string
   /** Reserved before session.create so retries reuse the same OpenCode ID. */
   pendingSessionID?: string
+  /** Monotonic generation used to derive a stable reservation ID across runtimes. */
+  sessionGeneration?: number
 }
 
 export interface TeamRecord {
@@ -32,6 +34,8 @@ export interface TeamRecord {
   coordinatorSessionID?: string
   /** Reserved before Coordinator session creation for idempotent restart recovery. */
   pendingCoordinatorSessionID?: string
+  /** Monotonic generation used to derive a stable Coordinator reservation ID. */
+  coordinatorSessionGeneration?: number
   /** Stable prompt ID reused when Coordinator dispatch outcome is ambiguous. */
   coordinatorMessageID?: string
   coordinatorStartedAt?: number
@@ -59,6 +63,8 @@ export interface TaskRecord {
   reviewerSessionID?: string
   /** Reserved before Reviewer session creation for idempotent restart recovery. */
   pendingReviewerSessionID?: string
+  /** Monotonic generation used to derive a stable Reviewer reservation ID. */
+  reviewerSessionGeneration?: number
   /** Stable prompt ID reused when Reviewer dispatch outcome is ambiguous. */
   reviewerMessageID?: string
   /** Marks tasks proposed by the Coordinator for automatic execution. */

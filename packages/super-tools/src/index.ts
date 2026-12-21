@@ -16,6 +16,8 @@ export type { TeamDiagnosticReport, TaskDiagnostic, TaskDiagnosticCode } from ".
 export { ParticipantRuntime } from "./team/participant-runtime.js"
 export { StateStore } from "./storage/state.js"
 export { monitorParticipantSessions } from "./team/session-monitor.js"
+export { classifyExecutionHealth } from "./team/execution-health.js"
+export type { ExecutionHealth, ExecutionHealthInput } from "./team/execution-health.js"
 export { parseReviewerDecision } from "./team/reviewer-decision.js"
 export { parseCoordinatorDecision } from "./team/coordinator-decision.js"
 export type {

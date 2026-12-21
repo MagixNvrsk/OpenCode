@@ -41,8 +41,8 @@ The package coordinates independent AI participants through separate OpenCode se
 - Terminal or missing Reviewer sessions are recreated; terminal or missing Coordinator sessions are rerun when the outcome is not yet durable. Escalations without follow-up tasks are not automatically retried.
 - Dependency-aware initial task scheduler: `team.start` launches all currently unblocked assigned tasks, runs independent tasks concurrently across participants, and starts newly unblocked tasks after successful review. Each participant still has at most one running task; Coordinator follow-ups remain sequential.
 - RPC control surface for teams, participants, and tasks, including `team.start`, `task.execute`, safe-point pause, and resume.
-- Desktop GUI approval command, registered as a built-in GUI plugin, with team/task selection and explicit approve/reject flows.
-- TUI approval command, available in the command palette and on `Ctrl+Shift+A`, with the same RPC contract and required rejection reason.
+- Desktop GUI team-management command, registered as a built-in GUI plugin, for team creation, participant management, task creation/assignment, lifecycle controls, approval handling, task results, and Coordinator reports.
+- TUI team-management command, available in the command palette and on `Ctrl+Shift+T`, with the same RPC contract; the approval shortcut remains available on `Ctrl+Shift+A`.
 - Per-team hard execution deadlines and persisted Developer / Reviewer / Coordinator heartbeat timestamps; stale heartbeats trigger liveness probes while hard deadlines interrupt and recover stalled stages.
 - Startup requeues retryable Developer work after session reconciliation, preserving active sessions and respecting per-participant concurrency and iteration limits.
 
@@ -107,7 +107,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 ## Known limitations
 
-- The Desktop GUI and TUI adapters currently focus on human approvals. A full team/task dashboard, team creation and participant configuration screens remain future work.
+- The Desktop GUI and TUI management surfaces use sequential host dialogs rather than a persistent dashboard. Teams are created with the standard Developer, Reviewer, and Coordinator roles; additional participants and tasks can be configured from the team-management flow.
 - Team mutations that can race with scheduling or lifecycle changes (task creation, assignment, start, blocking, diagnostics, pause, and cancellation) are serialized by a per-team lock inside one `TeamManager` instance. This prevents in-process read/modify/write races; it is not a cross-process transaction. OpenCode `context.storage` exposes no atomic compare-and-swap primitive, so independent plugin runtimes sharing the same storage can still race on arbitrary team/task updates. Deterministic session reservations prevent ID divergence only; they do not provide general mutual exclusion or transactional consistency.
 - Role files are loaded from the package role directory by default; custom paths can be supplied on the participant definition.
 - Automatic collection uses the current durable `session.text.started` / `session.text.ended` lifecycle. `session.message.content.updated` is retained only as a legacy replay fallback; current OpenCode marks it replay-only. Text blocks are ordered by message creation and ordinal. Tool output and reasoning are intentionally excluded from task results.
@@ -124,4 +124,4 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 1. Expand end-to-end orchestration coverage for transcript replay, restart races, and concurrent cancellation.
 2. Expand human approval controls with team-level policies, approval queues, and approval history views; the first per-task gate and approve/reject RPC methods are implemented.
-3. Expand Git Worktree isolation to per-task workspaces and add separate Desktop GUI/TUI adapters; the first per-participant Worktree implementation and explicit cleanup RPC are available.
+3. Expand Git Worktree isolation to per-task workspaces and consider richer persistent Desktop GUI/TUI dashboards; the first per-participant Worktree implementation and full command-driven team-management adapters are available.

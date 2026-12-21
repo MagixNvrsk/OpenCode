@@ -184,6 +184,8 @@ describe("participant session monitor", () => {
 
     let queue: ReturnType<typeof createEventQueue> | undefined
     const permissionUpdates: string[] = []
+    let markPermissionsApplied!: () => void
+    const permissionsApplied = new Promise<void>((resolve) => { markPermissionsApplied = resolve })
     const context = {
       event: {
         subscribe: ({ signal }: { signal: AbortSignal }) => {
@@ -202,10 +204,16 @@ describe("participant session monitor", () => {
         }],
       },
     } as unknown as Pick<Plugin.Context, "event" | "session">
-    const participants = { enforceReviewerPermissions: async (sessionID: string) => { permissionUpdates.push(`runtime:${sessionID}`) } } as unknown as ParticipantRuntime
+    const participants = {
+      enforceReviewerPermissions: async (sessionID: string) => {
+        permissionUpdates.push(`runtime:${sessionID}`)
+        markPermissionsApplied()
+      },
+    } as unknown as ParticipantRuntime
     const stop = monitorParticipantSessions(context, teams, participants)
     for (let attempt = 0; attempt < 20 && !queue; attempt++) await Promise.resolve()
     expect(queue).toBeDefined()
+    await permissionsApplied
     expect(permissionUpdates).toEqual(["runtime:reviewer_session"])
     const reviewerCompleted = {
       type: "session.execution.succeeded",
@@ -331,6 +339,7 @@ describe("participant session monitor", () => {
 
     const taskCalls: Array<{ teamID: string; taskID: string; sourceSessionID?: string }> = []
     const participants = {
+      enforceReviewerPermissions: async () => {},
       executeTask: async (input: { teamID: string; taskID: string; sourceSessionID?: string }) => {
         taskCalls.push(input)
         return { sessionID: "revision_session" }

@@ -18,6 +18,52 @@ export class ParticipantRuntime {
     private readonly teams: TeamManager,
   ) {}
 
+  async cancelTeam(teamID: string): Promise<{ interruptedSessions: number; failedTasks: number }> {
+    const team = await this.teams.get(teamID)
+    if (team.status === "completed" || team.status === "cancelled") {
+      throw new Error(`Cannot cancel a ${team.status} team`)
+    }
+
+    const tasks = await this.teams.listTasks(teamID)
+    const sessionIDs = new Set<string>()
+    for (const task of tasks) {
+      if (task.status === "running" && task.assigneeID) {
+        const participant = team.participants.find((item) => item.id === task.assigneeID)
+        if (participant?.sessionID) sessionIDs.add(participant.sessionID)
+      }
+      if (task.status === "review" && task.reviewerSessionID) sessionIDs.add(task.reviewerSessionID)
+    }
+    if (team.coordinatorSessionID) sessionIDs.add(team.coordinatorSessionID)
+
+    let interruptedSessions = 0
+    for (const sessionID of sessionIDs) {
+      try {
+        await this.context.session.interrupt({ sessionID })
+        interruptedSessions++
+      } catch (error) {
+        await this.teams.recordEvent(teamID, "team.cancel_interrupt_failed", {
+          sessionID,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
+    for (const task of tasks) {
+      if (task.status === "running") {
+        await this.teams.failTask(teamID, task.id, "Team was cancelled; the active execution was interrupted.")
+      }
+    }
+    await this.teams.setStatus(teamID, "cancelled")
+    await this.teams.recordEvent(teamID, "team.cancelled", {
+      interruptedSessions,
+      affectedTasks: tasks.filter((task) => task.status === "running" || task.status === "review").length,
+    })
+    return {
+      interruptedSessions,
+      failedTasks: tasks.filter((task) => task.status === "running").length,
+    }
+  }
+
   async openSession(input: {
     teamID: string
     participantID: string

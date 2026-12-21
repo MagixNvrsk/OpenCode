@@ -16,6 +16,8 @@ export interface ParticipantDefinition {
   pendingSessionID?: string
   /** Monotonic generation used to derive a stable reservation ID across runtimes. */
   sessionGeneration?: number
+  /** Dedicated Git Worktree used by this participant when team isolation is enabled. */
+  worktreeDirectory?: string
 }
 
 export interface TeamRecord {
@@ -31,6 +33,8 @@ export interface TeamRecord {
   executionTimeoutMs?: number
   /** Stale activity triggers a liveness probe, not immediate termination. */
   heartbeatTimeoutMs?: number
+  /** Create one Git Worktree per Developer/custom participant. */
+  worktreeIsolation?: boolean
   coordinatorSessionID?: string
   /** Reserved before Coordinator session creation for idempotent restart recovery. */
   pendingCoordinatorSessionID?: string

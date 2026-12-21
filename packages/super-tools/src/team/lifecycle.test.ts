@@ -225,6 +225,28 @@ describe("full team lifecycle", () => {
     expect((await afterRestart.listTasks(team.id)).filter((task) => task.origin === "coordinator"))
       .toHaveLength(3)
     expect((await afterRestart.get(team.id)).coordinatorSessionID).toBeUndefined()
+
+    // A later Coordinator pass must not mistake the previous completed batch
+    // for work owned by the new session.
+    for (const task of recovered) {
+      await afterRestart.startTask(team.id, task.id)
+      await afterRestart.submitTaskResult(team.id, task.id, `Completed ${task.title}`)
+      await afterRestart.reviewTask(team.id, task.id, { reviewerID: "reviewer", approved: true })
+    }
+    await afterRestart.attachCoordinatorSession(team.id, "next_coordinator_session")
+    await afterRestart.recordCoordinatorOutcome(
+      team.id, "needs_attention", "One more follow-up remains.", "next_coordinator_session",
+    )
+    const nextBatch = await afterRestart.acceptCoordinatorFollowUps(
+      team.id,
+      "next_coordinator_session",
+      [{ title: "Fourth follow-up", description: "A later Coordinator cycle.", acceptanceCriteria: ["Fourth passes."] }],
+      "One more follow-up remains.",
+    )
+    expect(nextBatch.map((task) => task.title)).toEqual(["Fourth follow-up"])
+    expect(nextBatch[0].coordinatorFollowUpIndex).toBe(0)
+    expect((await afterRestart.listTasks(team.id)).filter((task) => task.origin === "coordinator"))
+      .toHaveLength(4)
   })
 
 })

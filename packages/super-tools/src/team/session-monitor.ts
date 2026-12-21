@@ -575,8 +575,8 @@ export function monitorParticipantSessions(
             : "Participant session was interrupted"
           await teams.failTask(mode.teamID, mode.taskID, message)
           const failedTask = await teams.getTask(mode.teamID, mode.taskID)
+          const team = await teams.get(mode.teamID)
           if (failedTask.origin === "coordinator") {
-            const team = await teams.get(mode.teamID)
             if (failedTask.attempts >= team.iterationLimit) {
               await teams.blockTask(
                 mode.teamID,
@@ -585,15 +585,39 @@ export function monitorParticipantSessions(
               )
             }
             await startNextCoordinatorTask(teams, participants, mode.teamID, sessionID)
+          } else if (team.status === "running" && failedTask.status === "failed") {
+            // A terminal Developer event is already a confirmed failure; do not
+            // wait for the watchdog heartbeat timeout before retrying the task.
+            await participants.startReadyTasks({ teamID: mode.teamID, sourceSessionID: sessionID })
           }
         } else if (mode.kind === "review") {
+          const message = event.type === "session.execution.failed"
+            ? event.data.error.message
+            : "Reviewer session was interrupted"
           await teams.recordEvent(mode.teamID, "task.review_execution_failed", {
             taskID: mode.taskID,
             reviewerID: mode.reviewerID,
-            error: event.type === "session.execution.failed"
-              ? event.data.error.message
-              : "Reviewer session was interrupted",
+            error: message,
           }, mode.taskID)
+          const current = await teams.getTask(mode.teamID, mode.taskID)
+          const team = await teams.get(mode.teamID)
+          if (team.status === "running" && current.status === "review" &&
+            current.reviewerSessionID === sessionID) {
+            // Replace a terminal Reviewer execution immediately. The watchdog is
+            // reserved for sessions that stop producing events without a terminal signal.
+            try {
+              await participants.executeReview({ teamID: mode.teamID, taskID: mode.taskID })
+              await teams.recordEvent(mode.teamID, "task.review_execution_restarted", {
+                taskID: mode.taskID,
+                previousReviewerSessionID: sessionID,
+              }, mode.taskID)
+            } catch (error) {
+              await teams.recordEvent(mode.teamID, "task.review_recovery_failed", {
+                taskID: mode.taskID,
+                error: error instanceof Error ? error.message : String(error),
+              }, mode.taskID)
+            }
+          }
         } else {
           await teams.recordEvent(mode.teamID, "team.coordinator_execution_failed", {
             error: event.type === "session.execution.failed"
@@ -601,6 +625,21 @@ export function monitorParticipantSessions(
               : "Coordinator session was interrupted",
           })
           await teams.releaseCoordinatorSession(mode.teamID, sessionID, "execution_failed")
+          const team = await teams.get(mode.teamID)
+          const tasks = await teams.listTasks(mode.teamID)
+          if (team.status === "running" && tasks.length > 0 &&
+            tasks.every((task) => task.status === "completed")) {
+            try {
+              await participants.executeCoordinator({ teamID: mode.teamID, sourceSessionID: sessionID })
+              await teams.recordEvent(mode.teamID, "team.coordinator_execution_restarted", {
+                previousCoordinatorSessionID: sessionID,
+              })
+            } catch (error) {
+              await teams.recordEvent(mode.teamID, "team.coordinator_recovery_failed", {
+                error: error instanceof Error ? error.message : String(error),
+              })
+            }
+          }
         }
       }
     } catch {

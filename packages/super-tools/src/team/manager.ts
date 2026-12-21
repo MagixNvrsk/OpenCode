@@ -178,6 +178,22 @@ export class TeamManager {
     return this.setStatus(teamID, "paused")
   }
 
+  /**
+   * Atomically snapshots active work and revokes the team's ability to start
+   * more tasks. The same lock is used by startTask.
+   */
+  async beginCancellation(teamID: string): Promise<{ team: TeamRecord; tasks: TaskRecord[] }> {
+    return this.withTeamLock(teamID, async () => {
+      const team = await this.get(teamID)
+      if (team.status === "completed" || team.status === "cancelled") {
+        throw new Error(`Cannot cancel a ${team.status} team`)
+      }
+      const tasks = await this.store.listTasks(teamID)
+      const cancelledTeam = await this.setStatusUnlocked(teamID, "cancelled")
+      return { team: cancelledTeam, tasks }
+    })
+  }
+
   async resumeTeam(teamID: string): Promise<TeamRecord> {
     const team = await this.get(teamID)
     if (team.status !== "paused") {

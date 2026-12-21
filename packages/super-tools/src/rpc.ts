@@ -64,6 +64,7 @@ const taskCreateInput = {
     assigneeID: { type: "string" },
     dependsOn: { type: "array", items: { type: "string" } },
     acceptanceCriteria: { type: "array", items: { type: "string" } },
+    requireHumanApproval: { type: "boolean" },
   },
   required: ["teamID", "title", "description"],
   additionalProperties: false,
@@ -98,6 +99,30 @@ const taskResultInput = {
     result: { type: "string", minLength: 1 },
   },
   required: ["teamID", "taskID", "result"],
+  additionalProperties: false,
+} as const
+
+const taskApprovalInput = {
+  type: "object",
+  properties: {
+    teamID: { type: "string", minLength: 1 },
+    taskID: { type: "string", minLength: 1 },
+    actor: { type: "string", minLength: 1 },
+    comment: { type: "string" },
+  },
+  required: ["teamID", "taskID", "actor"],
+  additionalProperties: false,
+} as const
+
+const taskRejectInput = {
+  type: "object",
+  properties: {
+    teamID: { type: "string", minLength: 1 },
+    taskID: { type: "string", minLength: 1 },
+    actor: { type: "string", minLength: 1 },
+    comment: { type: "string", minLength: 1 },
+  },
+  required: ["teamID", "taskID", "actor", "comment"],
   additionalProperties: false,
 } as const
 
@@ -168,6 +193,8 @@ const definition = Rpc.define({
     "task.execute": { input: taskExecuteInput, output: jsonObject },
     "task.submit_result": { input: taskResultInput, output: jsonObject },
     "task.review": { input: taskReviewInput, output: jsonObject },
+    "task.approve": { input: taskApprovalInput, output: jsonObject },
+    "task.reject": { input: taskRejectInput, output: jsonObject },
     "participant.open": { input: participantOpenInput, output: jsonObject },
     "participant.send": { input: participantSendInput, output: jsonObject },
   },
@@ -196,12 +223,15 @@ type TaskCreateArgs = {
   assigneeID?: string
   dependsOn?: string[]
   acceptanceCriteria?: string[]
+  requireHumanApproval?: boolean
 }
 type TaskIDArgs = { teamID: string; taskID: string }
 type TaskAssignArgs = TaskIDArgs & { participantID: string }
 type TaskExecuteArgs = TaskIDArgs & { sourceSessionID?: string; instructions?: string }
 type TaskResultArgs = TaskIDArgs & { result: string }
 type TaskReviewArgs = TaskIDArgs & { reviewerID: string; approved: boolean; feedback?: string }
+type TaskApprovalArgs = TaskIDArgs & { actor: string; comment?: string }
+type TaskRejectArgs = TaskIDArgs & { actor: string; comment: string }
 type ParticipantOpenArgs = { teamID: string; participantID: string; sourceSessionID?: string }
 type ParticipantSendArgs = ParticipantOpenArgs & { instructions: string; task: string }
 
@@ -277,6 +307,31 @@ export async function registerSuperToolsRpc(
     "task.submit_result": async (raw) => {
       const input = raw as TaskResultArgs
       return teams.submitTaskResult(input.teamID, input.taskID, input.result)
+    },
+    "task.approve": async (raw) => {
+      const input = raw as TaskApprovalArgs
+      const task = await teams.approveTask(input.teamID, input.taskID, input.actor, input.comment)
+      const startedTasks = (await teams.get(input.teamID)).status === "running"
+        ? await participants.startReadyTasks({ teamID: input.teamID })
+        : []
+      const latestTeam = await teams.get(input.teamID)
+      const remaining = await teams.listTasks(input.teamID)
+      let coordinatorStarted = false
+      if (latestTeam.status === "running" && remaining.length > 0 &&
+        remaining.every((item) => item.status === "completed") && !latestTeam.coordinatorSessionID &&
+        latestTeam.status !== "completed") {
+        await participants.executeCoordinator({ teamID: input.teamID })
+        coordinatorStarted = true
+      }
+      return { task, startedTasks, coordinatorStarted }
+    },
+    "task.reject": async (raw) => {
+      const input = raw as TaskRejectArgs
+      const task = await teams.rejectTask(input.teamID, input.taskID, input.actor, input.comment)
+      const startedTasks = (await teams.get(input.teamID)).status === "running"
+        ? await participants.startReadyTasks({ teamID: input.teamID })
+        : []
+      return { task, startedTasks }
     },
     "task.review": async (raw) => {
       const input = raw as TaskReviewArgs

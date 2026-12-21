@@ -601,9 +601,6 @@ export class TeamManager {
     if (followUps.length === 0) return []
     if (followUps.length > 10) throw new Error("Coordinator may propose at most 10 follow-up tasks")
     const team = await this.get(teamID)
-    if (team.status !== "running" || team.coordinatorSessionID !== sessionID) {
-      throw new Error("Coordinator session is no longer authorized to add follow-up tasks")
-    }
     const existing = await this.store.listTasks(teamID)
     const priorFollowUps = existing
       .filter((task) => task.origin === "coordinator" && task.coordinatorSessionID === sessionID)
@@ -611,6 +608,22 @@ export class TeamManager {
         (left.coordinatorFollowUpIndex ?? Number.MAX_SAFE_INTEGER) -
         (right.coordinatorFollowUpIndex ?? Number.MAX_SAFE_INTEGER),
       )
+    const fullyPersisted = priorFollowUps.length === followUps.length && priorFollowUps.every((persisted, index) => {
+      const proposed = followUps[index]
+      return !!proposed &&
+        persisted.coordinatorFollowUpIndex === index &&
+        persisted.title === proposed.title.trim() &&
+        persisted.description === proposed.description &&
+        JSON.stringify(persisted.acceptanceCriteria) === JSON.stringify(proposed.acceptanceCriteria)
+    })
+    const ownsSession = team.status === "running" && team.coordinatorSessionID === sessionID
+    // A concurrent replay may arrive after the first caller persisted the whole
+    // batch and released the Coordinator session. Returning that exact batch is
+    // safe and keeps acceptance idempotent without authorizing new writes.
+    if (!ownsSession) {
+      if (fullyPersisted) return priorFollowUps
+      throw new Error("Coordinator session is no longer authorized to add follow-up tasks")
+    }
     const previousTasks = existing.filter((task) => !priorFollowUps.includes(task))
     if (previousTasks.some((task) => task.status !== "completed")) {
       throw new Error("Coordinator follow-up tasks require all existing tasks to be completed")

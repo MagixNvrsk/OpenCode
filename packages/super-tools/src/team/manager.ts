@@ -138,6 +138,9 @@ export class TeamManager {
       if (participant.worktreeDirectory && participant.worktreeDirectory !== directory) {
         throw new Error("Participant already has a different worktree assigned")
       }
+      if (team.participants.some((item) => item.id !== participantID && item.worktreeDirectory === directory) {
+        throw new Error("Worktree directory is already assigned to another participant")
+      }
       if (participant.worktreeDirectory === directory) return team
       const updated = {
         ...team,

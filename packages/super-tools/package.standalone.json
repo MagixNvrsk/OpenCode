@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/super-tools",
+  "name": "opencode-super-tools",
   "version": "0.1.0",
   "description": "Autonomous multi-agent team orchestration for OpenCode",
   "type": "module",

@@ -1,8 +1,50 @@
 # OpenCode Super Tools
 
+[English](README.md) | [Русский](README.ru.md)
+
 Experimental team orchestration for OpenCode 2.2.7.
 
 The package coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are kept separate from model configuration; each participant can use an explicitly selected model or inherit the initiating session's model.
+
+
+## Quick start
+
+This package is part of the OpenCode source workspace; it is not currently published as a standalone installable npm plugin. Use an OpenCode build that includes this feature branch and has both the server plugin and GUI plugin registered.
+
+### Desktop GUI
+
+1. Open the **Super Tools** command from the built-in command list.
+2. Choose **Manage teams** → **Create team**. The plugin creates the standard **Developer**, **Reviewer**, and **Coordinator** participants.
+3. Open the team and choose **Create task**. Enter a title and description, choose a Developer (or leave it unassigned), and decide whether the task needs human approval after review.
+4. Choose **Start team**. The scheduler starts all assigned tasks whose dependencies are satisfied. Independent tasks may run concurrently, while each participant handles at most one task at a time.
+5. Reopen the team to inspect task results, diagnostics, Worktrees, and the Coordinator report.
+
+### TUI
+
+- Press `Ctrl+Shift+T` to open **Manage Super Tools teams**.
+- Or open the Command Palette and search for **Manage Super Tools teams**.
+- Choose **Create team**, **Open team**, or **Review approvals**.
+- Inside a team, use the actions to add participants, create/assign tasks, start, pause, resume, cancel, inspect diagnostics, and read results.
+
+### Human approvals and safety controls
+
+- Approval queue: **Review approvals** in the GUI/TUI menu or Command Palette.
+- TUI approval shortcut: `Ctrl+Alt+Shift+A`.
+- `Ctrl+Shift+A` is intentionally not intercepted; it remains available for select-all.
+- **Pause** is allowed only at a safe checkpoint (no task running or under review and no active Coordinator session). It does not interrupt in-flight work.
+- **Cancel** persists the cancelled state and interrupts active participant sessions. Late results cannot change the cancelled team.
+- A Reviewer is restricted by OpenCode permissions to in-project `read`, `glob`, and `grep`; it cannot edit files or run shell commands.
+- For a task requiring a human decision, enable **Require human approval after review?** when creating it. A Reviewer-approved task then waits in `awaiting_approval` until a human approves or rejects it.
+
+### Worktree isolation
+
+The optional `worktreeIsolation: true` setting on `team.create` gives each Developer/custom participant a dedicated persistent Git Worktree. The participant's task-bound Reviewer session uses the same Worktree. Cleanup is available through `team.cleanup_worktrees` after execution stops; dirty Worktrees are preserved unless `force: true` is explicitly supplied.
+
+### Operational inspection
+
+Use `team.inspect` for a read-only snapshot of stop reasons, scheduling diagnostics, participant-session liveness, heartbeat/execution health, and Worktree inventory. Use `team.diagnose` to evaluate scheduling blockers and record blocked/deadlocked outcomes.
+
+For the complete RPC method list and implementation details, see the sections below.
 
 ## Current implementation
 

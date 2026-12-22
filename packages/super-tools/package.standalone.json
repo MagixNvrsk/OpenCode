@@ -27,7 +27,9 @@
     "gui",
     "agents",
     "README.md",
-    "README.ru.md"
+    "README.ru.md",
+    "CHANGELOG.md",
+    "RELEASE.md"
   ],
   "exports": {
     ".": "./src/index.ts",

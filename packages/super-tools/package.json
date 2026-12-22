@@ -10,7 +10,7 @@
     "test": "bun test --only-failures"
   },
   "dependencies": {
-    "@opencode/plugin": "workspace:*"
+    "@opencode/plugin": "2.2.7"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",

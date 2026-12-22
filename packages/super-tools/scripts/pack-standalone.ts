@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
@@ -21,6 +21,14 @@ if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {
   throw new Error("Standalone package must pin @opencode/plugin@2.6.6.")
 }
 
+// Normalize text files to LF so Git's Windows checkout line endings cannot
+// change the standalone archive bytes between operating systems.
+async function copyFileDeterministically(source: string, destination: string): Promise<void> {
+  const content = await readFile(source, "utf8")
+  await writeFile(destination, content.replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n"), "utf8")
+  await chmod(destination, 0o644)
+}
+
 // Create entries in sorted order instead of inheriting platform-specific directory
 // enumeration order. npm pack preserves traversal order in the tar stream.
 async function copyTreeDeterministically(source: string, destination: string): Promise<void> {
@@ -33,8 +41,7 @@ async function copyTreeDeterministically(source: string, destination: string): P
     if (entry.isDirectory()) {
       await copyTreeDeterministically(from, to)
     } else if (entry.isFile()) {
-      await copyFile(from, to)
-      await chmod(to, 0o644)
+      await copyFileDeterministically(from, to)
     } else {
       throw new Error(`Unsupported standalone package entry: ${from}`)
     }
@@ -53,8 +60,7 @@ async function createStage(stage: string): Promise<void> {
     if (entry === "src" || entry === "gui" || entry === "agents") {
       await copyTreeDeterministically(source, destination)
     } else {
-      await copyFile(source, destination)
-      await chmod(destination, 0o644)
+      await copyFileDeterministically(source, destination)
     }
   }
   await writeFile(join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8")

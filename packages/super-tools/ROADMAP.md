@@ -62,6 +62,16 @@
 
 **Exit criteria:** public stable release with tested install, upgrade, disable, and uninstall paths.
 
+### Phase 5 — Per-agent model configuration
+- [ ] Add a user-facing model selector for every team participant (Developer, Reviewer, Coordinator and custom agents), independently configurable per agent.
+- [ ] Offer both local and cloud providers exposed by the installed OpenCode host, then let the user choose a specific available model for the selected provider.
+- [ ] Preserve an explicit automatic/inherit option that uses the initiating session's model when no participant-specific model is configured.
+- [ ] Persist each participant's provider/model selection and expose it consistently through GUI, TUI and RPC; validate that the selected provider and model are available before starting work.
+- [ ] Define safe model-change semantics: apply changes to newly created sessions/tasks, and handle an already-open participant session without silently losing its conversation or active work.
+- [ ] Add tests for independent selections, local/cloud provider choices, inheritance, unavailable models, persistence/restart recovery and model changes during/after execution.
+
+**Exit criteria:** users can see and configure the model used by each agent independently, including local-versus-cloud choice, without changing the model of other participants or disrupting active work.
+
 ### Non-goals and safeguards
 - Do not merge PR #1 or change main as part of this work without separate approval.
 - Do not remove existing tests or weaken Reviewer permission restrictions, session ownership checks, recovery guarantees, or durable audit behavior to simplify packaging.
@@ -129,6 +139,16 @@
 - [x] Добавить `COMPATIBILITY.md` с проверенными границами хоста/SDK/GUI/ОС и `TROUBLESHOOTING.md` на русском и английском; CI проверяет чистую установку пакета и typecheck на Ubuntu, Windows и macOS, активацию server/GUI в чистом профиле на Ubuntu и Windows, а интерактивную проверку TUI — только на Linux. Проверки публичной установки остаются открытыми до разрешённой и доступной beta.
 
 **Критерии завершения:** публичный стабильный релиз с проверенными сценариями установки, обновления, отключения и удаления.
+
+### Этап 5 — Выбор модели для каждого агента
+- [ ] Добавить пользовательский выбор модели отдельно для каждого участника команды: Developer, Reviewer, Coordinator и пользовательских агентов.
+- [ ] Показывать локальные и облачные провайдеры, доступные установленному OpenCode, а после выбора провайдера — конкретные доступные модели.
+- [ ] Сохранить режим «Автоматически / наследовать модель»: если индивидуальная модель не задана, использовать модель исходной сессии.
+- [ ] Сохранять выбор провайдера и модели для каждого участника и предоставлять одинаковые настройки через GUI, TUI и RPC; перед запуском проверять доступность выбранной пары provider/model.
+- [ ] Определить безопасное применение изменений: новые настройки должны действовать для новых сессий/задач; изменение модели уже открытой сессии не должно незаметно терять историю диалога или прерывать активную работу.
+- [ ] Добавить тесты независимого выбора моделей, локальных/облачных провайдеров, наследования, недоступных моделей, сохранения после перезапуска и изменения модели во время/после выполнения.
+
+**Критерий завершения:** пользователь может независимо выбирать локальную или облачную модель для каждого агента, не меняя настройки остальных участников и не нарушая текущую работу.
 
 ### Ограничения и гарантии
 - Не сливать PR #1 и не менять main в рамках этой работы без отдельного разрешения.

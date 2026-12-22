@@ -71,6 +71,12 @@
 - [ ] Add tests for independent selections, local/cloud provider choices, inheritance, unavailable models, persistence/restart recovery and model changes during/after execution.
 - [ ] Add editable participant roles and custom roles, with configurable responsibilities, system/persona instructions and constraints per agent.
 - [ ] Add team-size configuration that lets the user choose from 2 to 5 agents for a team.
+- [ ] Provide two conversation modes: a shared team chat for user-to-team communication and individual persistent chats for each agent.
+- [ ] Give every agent an isolated conversation history/context and independently configured model, role/persona and skills; expose agent conversations for direct user interaction and review.
+- [ ] Let the Coordinator route shared-chat requests to selected agents, delegate work and publish consolidated results back to the team chat; do not broadcast every message to every agent by default.
+- [ ] Support controlled collaboration: explicitly involve agents in a shared discussion, pass relevant messages/task context between agents, and preserve clear attribution of agent messages and results.
+- [ ] Expose shared and per-agent conversations consistently in GUI, TUI and RPC, including conversation navigation, history/recovery and access to task results.
+- [ ] Add tests for shared-chat routing, isolated agent histories, direct agent conversations, explicit multi-agent participation, message attribution, context handoff, persistence and restart recovery.
 - [ ] Let the user assign a role to each agent when creating or editing the team; support built-in and custom roles, and allow role assignments to be changed independently without resetting the agent's model, persona or skills.
 - [ ] Validate team composition (2–5 agents and valid role assignments) before saving or starting work; make the selected agents and their roles visible in GUI, TUI and RPC.
 - [ ] Add per-agent skill management: enable/disable skills, attach reusable skill definitions and configure skill-specific instructions; make the effective skill set visible to the user.
@@ -79,7 +85,7 @@
 - [ ] Apply configuration changes predictably to new tasks/sessions and preserve active work and conversation history; validate missing or incompatible skills before execution.
 - [ ] Add tests for custom roles, instruction editing, skill enable/disable, persistence, permission boundaries, invalid skills and configuration changes during execution.
 
-**Exit criteria:** users can create a team of 2–5 agents, assign built-in or custom roles, edit each agent's role/persona/skills, and independently select a local or cloud model for every agent. Configuration is visible across GUI, TUI and RPC, persists across restarts, respects permission boundaries and does not disrupt active work.
+**Exit criteria:** users can create a team of 2–5 agents, assign built-in or custom roles, edit each agent's role/persona/skills, independently select a local or cloud model, and work through both a shared team chat and persistent individual agent chats. The Coordinator routes and delegates shared requests, agents retain isolated histories, and users can explicitly involve agents in shared discussions. Configuration and conversations are available across GUI, TUI and RPC, persist across restarts, respect permission boundaries and do not disrupt active work.
 
 ### Non-goals and safeguards
 - Do not merge PR #1 or change main as part of this work without separate approval.
@@ -156,6 +162,12 @@
 - [ ] Сохранять выбор провайдера и модели для каждого участника и предоставлять одинаковые настройки через GUI, TUI и RPC; перед запуском проверять доступность выбранной пары provider/model.
 - [ ] Определить безопасное применение изменений: новые настройки должны действовать для новых сессий/задач; изменение модели уже открытой сессии не должно незаметно терять историю диалога или прерывать активную работу.
 - [ ] Добавить тесты независимого выбора моделей, локальных/облачных провайдеров, наследования, недоступных моделей, сохранения после перезапуска и изменения модели во время/после выполнения.
+- [ ] Реализовать два режима общения: общий чат команды для взаимодействия пользователя со всей командой и отдельные постоянные чаты каждого агента.
+- [ ] Предоставить каждому агенту изолированную историю и контекст диалога, а также независимо настроенные модель, роль/persona и навыки; разрешить пользователю открывать диалог любого агента, обращаться к нему напрямую и просматривать переписку.
+- [ ] Реализовать маршрутизацию сообщений из общего чата через Coordinator: выбор нужных агентов, делегирование задач и публикацию сводного результата обратно в общий чат; по умолчанию не рассылать каждое сообщение всем агентам.
+- [ ] Поддержать управляемое совместное обсуждение: явное подключение агентов к общему обсуждению, передачу релевантных сообщений и контекста задач между ними, сохранение авторства сообщений и результатов.
+- [ ] Предоставить общий и индивидуальные чаты через GUI, TUI и RPC, включая переключение диалогов, историю, восстановление после перезапуска и просмотр результатов задач.
+- [ ] Добавить тесты маршрутизации общего чата, изоляции истории агентов, прямых диалогов, явного участия нескольких агентов, атрибуции сообщений, передачи контекста, сохранения и восстановления после перезапуска.
 - [ ] Добавить настройку размера команды: пользователь может выбрать от 2 до 5 агентов.
 - [ ] Разрешить назначать роль каждому агенту при создании и редактировании команды; поддержать встроенные и пользовательские роли, а также независимую смену роли без сброса модели, persona или навыков агента.
 - [ ] Проверять состав команды перед сохранением и запуском: от 2 до 5 агентов, корректные назначения ролей; показывать выбранных агентов и их роли в GUI, TUI и RPC.
@@ -165,7 +177,7 @@
 - [ ] Предусмотреть предсказуемое применение изменений к новым задачам/сессиям без потери активной работы и истории; до запуска проверять отсутствующие и несовместимые навыки.
 - [ ] Добавить тесты пользовательских ролей, редактирования инструкций, включения/отключения навыков, сохранения настроек, границ разрешений, некорректных навыков и изменений конфигурации во время выполнения.
 
-**Критерий завершения:** пользователь может создать команду из 2–5 агентов, назначить встроенные или собственные роли, редактировать роль/persona/навыки каждого агента и независимо выбирать для него локальную или облачную модель. Настройки доступны через GUI, TUI и RPC, сохраняются после перезапуска, соблюдают границы разрешений и не нарушают активную работу.
+**Критерий завершения:** пользователь может создать команду из 2–5 агентов, назначить встроенные или собственные роли, редактировать роль/persona/навыки каждого агента, независимо выбирать локальную или облачную модель и работать как в общем чате команды, так и в постоянных индивидуальных чатах агентов. Coordinator маршрутизирует и делегирует общие запросы, история каждого агента изолирована, а пользователь может явно подключать агентов к совместному обсуждению. Настройки и диалоги доступны через GUI, TUI и RPC, сохраняются после перезапуска, соблюдают границы разрешений и не нарушают активную работу.
 
 ### Ограничения и гарантии
 - Не сливать PR #1 и не менять main в рамках этой работы без отдельного разрешения.

@@ -174,7 +174,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       if (!pluginsResponse.ok) throw new Error(`OpenCode plugin API returned HTTP ${pluginsResponse.status}.\n${hostOutput}`)
       const plugins = await pluginsResponse.json()
       if (!JSON.stringify(plugins).includes('"super-tools"')) {
-        throw new Error(`OpenCode 2.6.6 did not activate the Super Tools server plugin: ${JSON.stringify(plugins)}\n${hostOutput}`)
+        throw new Error(`OpenCode 2.6.6 did not activate the Super Tools server plugin: ${JSON.stringify(plugins)}\nConfig: ${JSON.stringify(activeConfig).slice(0, 5000)}\n${hostOutput}`)
       }
 
       const guiResponse = await request("/api/plugin/gui?id=super-tools&include=files")

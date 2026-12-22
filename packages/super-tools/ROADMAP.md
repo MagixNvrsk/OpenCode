@@ -39,13 +39,13 @@
 - [x] Deliver TUI commands and shortcuts through the package's supported ./tui export; clean install resolves the TUI part, setup tests verify command registration/shortcut safety, and a real CLI TUI loads it from the active server plugin list.
 - [x] Keep GUI and TUI on the same exported server RPC contract; installed-package runtime and type checks pass.
 - [x] Include English and Russian GUI strings and user documentation.
-- [ ] Verify all core workflows: create team, assign tasks, start parallel work, review/revise, human approval, Coordinator follow-ups, pause/resume/cancel, diagnostics, and Worktree isolation/cleanup.
+- [x] Verify all core workflows against focused regression tests: team/task creation and assignment (`manager.test.ts`); parallel scheduling, dependency gating and Worktree isolation/cleanup (`participant-runtime.test.ts`); Developer → Reviewer → Coordinator, rejection/revision, bounded retry, cancellation, pause/resume and restart recovery (`lifecycle.test.ts`); explicit human approval and Coordinator follow-ups (`manager.test.ts`); deadlock/assignment diagnostics (`diagnostics.test.ts`); GUI/RPC snapshot exposure (`rpc.test.ts`).
 
 **Exit criteria:** a clean-install user can access every advertised integration; unsupported host capabilities are not presented as available.
 
 ### Phase 3 — Release engineering and quality gates
 - [x] Add CI for package build, typecheck, unit tests, package contents and clean-install integration tests on Ubuntu and Windows; clean-profile OpenCode 2.6.6 activation runs on Ubuntu.
-- [ ] Test against the minimum supported and current stable OpenCode versions.
+- [x] Test against the minimum supported and current stable OpenCode versions: both currently resolve to 2.6.6; CI asserts npm latest remains 2.6.6 and tests clean-profile activation on that host. If latest moves, CI fails closed until the compatibility matrix is updated.
 - [ ] Add release automation for versioning, changelog, npm provenance where available, and npm publication.
 - [ ] Ensure secrets are only used by protected release workflows; pull-request CI must never publish.
 - [ ] Add release notes and a rollback/yank procedure.
@@ -106,13 +106,13 @@
 - [x] Команды и сочетания клавиш TUI реализованы через поддерживаемый export ./tui; чистая установка разрешает TUI-часть, setup-тест проверяет регистрацию команд и безопасную комбинацию подтверждений.
 - [x] GUI и TUI используют единый экспортируемый серверный RPC-контракт; runtime- и type-проверки установленного пакета проходят.
 - [x] Английские и русские строки GUI и пользовательская документация включены.
-- [ ] Проверить основные сценарии: создание команды, назначение задач, параллельный запуск, ревью и доработка, подтверждение человеком, задачи Coordinator, пауза/возобновление/отмена, диагностика, изоляция и очистка Worktree.
+- [x] Основные сценарии подтверждены профильными regression-тестами: создание команды/задач и назначение (manager.test.ts); параллельное планирование, зависимости и изоляция/очистка Worktree (participant-runtime.test.ts); цикл Developer → Reviewer → Coordinator, отклонение/доработка, ограниченные повторы, отмена, пауза/возобновление и восстановление после перезапуска (lifecycle.test.ts); human approval и follow-ups Coordinator (manager.test.ts); диагностика deadlock и назначений (diagnostics.test.ts); выдача полного состояния через GUI/RPC (rpc.test.ts).
 
 **Критерий завершения:** пользователь чистой установки получает доступ ко всем заявленным интеграциям; неподдерживаемые возможности не выдаются за работающие.
 
 ### Этап 3 — Выпуск и контроль качества
 - [x] Добавлен CI для сборки пакета, typecheck, unit-тестов, состава npm-архива и интеграционных тестов чистой установки на Ubuntu и Windows; активация в чистом профиле OpenCode 2.6.6 выполняется на Ubuntu.
-- [ ] Проверять минимальную поддерживаемую и актуальную стабильную версии OpenCode.
+- [x] Минимальная поддерживаемая и текущая стабильная версии сейчас обе 2.6.6; CI проверяет npm latest и активацию в чистом профиле. При изменении latest CI блокирует проверку до обновления матрицы совместимости.
 - [ ] Автоматизировать релизы: версии, changelog, npm provenance при доступности и публикацию в npm.
 - [ ] Защитить секреты публикации; CI pull request никогда не должен публиковать пакет.
 - [ ] Подготовить release notes и процедуру отката/снятия проблемной версии.

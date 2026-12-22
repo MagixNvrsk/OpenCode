@@ -135,6 +135,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         ...process.env,
         HOME: home,
         XDG_CONFIG_HOME: join(home, ".config"),
+        OPENCODE_CONFIG_DIR: configDir,
         XDG_DATA_HOME: join(home, ".local", "share"),
         XDG_CACHE_HOME: join(home, ".cache"),
         OPENCODE_PASSWORD: password,

@@ -44,6 +44,20 @@ try {
   run("npm", ["install", "--no-audit", "--no-fund", tarball, "@opentui/core@0.8.4", "@opentui/solid@0.8.4", "solid-js@1.9.17"], consumer)
   run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", "typescript@6.0.2", "@tsconfig/bun@1.0.9", "@types/bun@1.4.3"], consumer)
 
+  const installed = join(consumer, "node_modules", "@opencode", "super-tools")
+  const installedManifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8"))
+  const sdkManifest = JSON.parse(await readFile(join(consumer, "node_modules", "@opencode", "plugin", "package.json"), "utf8"))
+  if (installedManifest.dependencies?.["@opencode/plugin"] !== "2.6.6" || sdkManifest.version !== "2.6.6") {
+    throw new Error("The clean install did not resolve the exact @opencode/plugin@2.6.6 dependency.")
+  }
+  if (installedManifest.exports?.["./gui-experimental"] !== "./gui/plugin.toml") {
+    throw new Error("The installed package does not export the GUI manifest.")
+  }
+  const guiManifest = await readFile(join(installed, "gui", "plugin.toml"), "utf8")
+  if (!guiManifest.includes('contract = "1.22"') || !guiManifest.includes('entry = "init.ts"')) {
+    throw new Error("The installed GUI manifest is missing the expected contract or entry point.")
+  }
+
   await writeFile(join(consumer, "smoke.mjs"), `import server from "@opencode/super-tools"
 import tui from "@opencode/super-tools/tui"
 import { SuperToolsRpc } from "@opencode/super-tools/rpc"

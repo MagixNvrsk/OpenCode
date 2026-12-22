@@ -73,24 +73,24 @@ export default plugin.defineWindow((ctx) => {
     try {
       const result = await rpc<{ team: Team; tasks: Array<{ id: string; title: string; status: string; result?: string; error?: string }> }>("team.get", { teamID })
       const team = result.team
-      const tasks = (result.tasks ?? []).map((item) => item.title + " — " + item.status + (item.result ? "\\n" + item.result : item.error ? "\\n" + item.error : ""))
+      const tasks = (result.tasks ?? []).map((item) => item.title + " — " + item.status + (item.result ? "\n" + item.result : item.error ? "\n" + item.error : ""))
       const Menu = ctx.GetService("Menu")
       const selected = await Menu.OpenAsync({
         items: [
           { id: "summary", title: I18n.T("teamSummary"), detail: team.name + " · " + label(team.status) },
           { id: "diagnostics", title: I18n.T("teamDiagnostics") },
           { id: "report", title: I18n.T("coordinatorReport") },
-          { id: "tasks", title: I18n.T("tasks"), detail: tasks.join("\\n").slice(0, 3000) || I18n.T("noTaskResult") },
+          { id: "tasks", title: I18n.T("tasks"), detail: tasks.join("\n").slice(0, 3000) || I18n.T("noTaskResult") },
         ],
       })
       const Dialog = ctx.GetService("Dialog")
       if (selected === "diagnostics") {
         const data = await rpc<Record<string, unknown>>("team.inspect", { teamID })
-        Dialog.Open({ title: I18n.T("teamDiagnostics"), content: ui.markdown(JSON.stringify(data, null, 2), { selectable: true }) })
+        await Dialog.AlertAsync({ title: I18n.T("teamDiagnostics"), body: JSON.stringify(data, null, 2) })
       } else if (selected === "report") {
-        Dialog.Open({ title: I18n.T("coordinatorReport"), content: ui.markdown(team.finalReport ?? I18n.T("noCoordinatorReport"), { selectable: true }) })
+        await Dialog.AlertAsync({ title: I18n.T("coordinatorReport"), body: team.finalReport ?? I18n.T("noCoordinatorReport") })
       } else if (selected === "summary") {
-        Dialog.Open({ title: team.name, content: ui.markdown("**" + label(team.status) + "**\\n\\n" + tasks.join("\\n\\n"), { selectable: true }) })
+        Dialog.Open({ title: team.name, content: ui.markdown("**" + label(team.status) + "**\n\n" + tasks.join("\n\n"), { selectable: true }) })
       }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)

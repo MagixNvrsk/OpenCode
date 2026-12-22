@@ -8,7 +8,7 @@ const root = resolve(import.meta.dir, "..")
 const npmNameProbe = spawnSync("npm", ["view", "opencode-super-tools", "name"], { encoding: "utf8" })
 const npmNameOutput = `${npmNameProbe.stdout ?? ""}\n${npmNameProbe.stderr ?? ""}`
 if (npmNameProbe.status === 0) {
-  console.log(`npm name opencode-super-tools is already registered: ${String(npmNameProbe.stdout).trim()}`)
+  throw new Error(`Requested npm name opencode-super-tools is already registered: ${String(npmNameProbe.stdout).trim()}`)
 } else if (/E404|404 Not Found/i.test(npmNameOutput)) {
   console.log("npm registry has no public package record for opencode-super-tools (preliminary availability check; final check is required before release).")
 } else {
@@ -55,7 +55,7 @@ try {
   run("npm", ["install", "--no-audit", "--no-fund", tarball, "@opentui/core@0.8.4", "@opentui/solid@0.8.4", "solid-js@1.9.17"], consumer)
   run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", "typescript@6.0.2", "@tsconfig/bun@1.0.9", "@types/bun@1.4.3"], consumer)
 
-  const installed = join(consumer, "node_modules", "@opencode", "super-tools")
+  const installed = join(consumer, "node_modules", "opencode-super-tools")
   const installedManifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8"))
   const sdkManifest = JSON.parse(await readFile(join(consumer, "node_modules", "@opencode", "plugin", "package.json"), "utf8"))
   if (installedManifest.dependencies?.["@opencode/plugin"] !== "2.6.6" || sdkManifest.version !== "2.6.6") {
@@ -70,12 +70,12 @@ try {
   }
 
   await writeFile(join(consumer, "smoke.mjs"), `import path from "node:path"
-import server from "@opencode/super-tools"
-import tui from "@opencode/super-tools/tui"
-import { SuperToolsRpc } from "@opencode/super-tools/rpc"
+import server from "opencode-super-tools"
+import tui from "opencode-super-tools/tui"
+import { SuperToolsRpc } from "opencode-super-tools/rpc"
 import { Host } from "@opencode/plugin/host"
 
-const entrypoints = Host.resolve({ directory: path.join(process.cwd(), "node_modules", "@opencode", "super-tools") })
+const entrypoints = Host.resolve({ directory: path.join(process.cwd(), "node_modules", "opencode-super-tools") })
 if (!entrypoints.server || !entrypoints.tui || !entrypoints.rpc || entrypoints.gui?.format !== "psychoscript") {
   throw new Error("OpenCode SDK could not resolve all installed package parts: " + JSON.stringify(entrypoints))
 }
@@ -116,10 +116,10 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       lib: ["ESNext", "DOM", "DOM.Iterable"],
       noUncheckedIndexedAccess: false,
     },
-    include: ["node_modules/@opencode/super-tools/src/**/*.ts"],
+    include: ["node_modules/opencode-super-tools/src/**/*.ts"],
   }, null, 2) + "\n")
   run("npx", ["tsc", "--noEmit", "-p", "tsconfig.super-tools.json"], consumer)
-  run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/gui/tsconfig.json"], consumer)
+  run("npx", ["tsc", "--noEmit", "-p", "node_modules/opencode-super-tools/gui/tsconfig.json"], consumer)
 
   if (process.platform === "linux") {
     run("npm", ["install", "--no-audit", "--no-fund", "--no-save", "@opencode/cli@2.6.6"], consumer)

@@ -18,15 +18,16 @@
 - [x] Confirm current public docs describe a package-level ./tui entry and an experimental ./gui-experimental manifest entry.
 - [ ] Map every transitive runtime import to a published package, a bundled module, or an explicitly supported host API.
 - [ ] Verify the minimum OpenCode host version and public plugin API contract against a clean stable installation.
+- [x] Identify a release compatibility boundary: the current feature branch targets OpenCode 2.2.7, while the current public Psychoscript GUI contract is 1.22 and the current published SDK is 2.6.6. The 2.2.7 host cannot be assumed to load that GUI format; standalone full-feature releases must target and test a host that supports contract 1.22 (currently 2.6.6), or provide a separately validated compatible implementation.
 - [ ] Port the built-in legacy GUI implementation to the current Psychoscript GUI plugin format (plugin.toml + entry module); legacy Electron/@opencode/plugin/gui bundles are not a valid external GUI deliverable.
 - [ ] Verify server, TUI, and GUI loading together from one npm package on a clean stable installation.
 
 **Exit criteria:** dependency and extension-point matrix is reviewed; no private workspace import is assumed to exist for external users.
 
 ### Phase 1 — Standalone package boundary
-- [ ] Define the public package name (opencode-super-tools, subject to npm availability and naming review), package versioning, license, repository metadata, and supported OpenCode version range.
+- [ ] Adopt the requested public package name `opencode-super-tools` after checking npm name availability; define package versioning, license, repository metadata, and the minimum supported OpenCode host version (target: 2.6.6 / GUI contract 1.22, pending clean-install validation).
 - [ ] Remove private: true only when the package is independently buildable and installable.
-- [x] Replace the direct workspace:* SDK dependency with published @opencode/plugin 2.2.7; [ ] resolve and validate all transitive runtime dependencies and any remaining workspace-only imports.
+- [x] Replace the direct workspace:* SDK dependency with published @opencode/plugin 2.2.7; [ ] upgrade and validate the SDK against the selected minimum host (2.6.6 target) and resolve all transitive runtime dependencies and workspace-only imports.
 - [ ] Keep server orchestration, storage, recovery, permissions, and worktree behavior intact.
 - [ ] Provide stable package exports and a plugin entry point that the host can load directly.
 - [ ] Add package build, pack, and clean-install smoke tests.
@@ -84,15 +85,16 @@
 - [x] В актуальной публичной документации подтверждены отдельная точка входа ./tui и экспериментальная точка ./gui-experimental с манифестом.
 - [ ] Составить карту всех транзитивных runtime-импортов: опубликованный пакет, включённый в сборку модуль или явно поддерживаемый API хоста.
 - [ ] Проверить минимальную версию OpenCode и публичный контракт API плагинов на чистой стабильной установке.
+- [x] Выявлена граница совместимости релиза: текущая feature-ветка основана на OpenCode 2.2.7, а актуальный публичный Psychoscript GUI-контракт — 1.22, текущий опубликованный SDK — 2.6.6. Нельзя считать, что хост 2.2.7 загрузит GUI нового формата; самостоятельный полный релиз должен целиться в хост с поддержкой контракта 1.22 (сейчас 2.6.6) либо иметь отдельно проверенную совместимую реализацию.
 - [ ] Перенести встроенный legacy GUI на актуальный формат Psychoscript GUI-плагина (plugin.toml + entry module); старые Electron/@opencode/plugin/gui bundles не подходят для внешнего GUI-релиза.
 - [ ] Проверить совместную загрузку server, TUI и GUI из одного npm-пакета на чистой стабильной установке.
 
 **Критерий завершения:** проверена матрица зависимостей и точек расширения; внешняя установка не предполагает наличие приватных workspace-пакетов.
 
 ### Этап 1 — Выделение самостоятельного пакета
-- [ ] Утвердить публичное имя пакета (opencode-super-tools, после проверки доступности в npm и имени), версионирование, лицензию, метаданные репозитория и диапазон поддерживаемых версий OpenCode.
+- [ ] Использовать запрошенное публичное имя `opencode-super-tools` после проверки доступности имени в npm; определить версионирование, лицензию, метаданные репозитория и минимальную версию OpenCode (цель: 2.6.6 / GUI-контракт 1.22, до проверки чистой установки).
 - [ ] Убирать private: true только после того, как пакет собирается и устанавливается независимо.
-- [x] Заменить прямую workspace-зависимость SDK на опубликованный @opencode/plugin 2.2.7; [ ] разрешить и проверить все транзитивные runtime-зависимости и оставшиеся workspace-only импорты.
+- [x] Заменить прямую workspace-зависимость SDK на опубликованный @opencode/plugin 2.2.7; [ ] обновить и проверить SDK относительно выбранной минимальной версии хоста (цель 2.6.6), а также разрешить все транзитивные runtime-зависимости и оставшиеся workspace-only импорты.
 - [ ] Сохранить серверную оркестрацию, хранение состояния, восстановление, ограничения прав и работу с Worktree.
 - [ ] Подготовить стабильные exports и точку входа, которую хост может загружать напрямую.
 - [ ] Добавить сборку, упаковку и smoke-тест установки в чистое окружение.

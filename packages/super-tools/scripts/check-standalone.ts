@@ -232,7 +232,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         throw new Error(`OpenCode did not activate and expose the Super Tools GUI manifest and entry source: ${guiPayload.slice(0, 4000)}`)
       }
       if (process.platform === "linux") {
-      const tuiClient = spawn("script", ["-q", "-e", "-c", `${opencode} --print-logs --server http://127.0.0.1:${port}`, "/dev/null"], {
+      const tuiClient = spawn("script", ["-q", "-e", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(opencode)} --print-logs --server http://127.0.0.1:${port}`, "/dev/null"], {
           cwd: consumer,
           env: {
             ...process.env,
@@ -268,7 +268,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         if (!tuiOutput.includes("opencode.super-tools") || !tuiOutput.includes("plugin operation completed")) {
           throw new Error(`OpenCode TUI did not activate the installed Super Tools TUI part: ${tuiOutput.slice(-8000)}`)
         }
-    
+
+
     }
     console.log(`OpenCode 2.6.6 clean-profile activation passed on ${process.platform}: server and GUI package parts are active.`)
     } finally {

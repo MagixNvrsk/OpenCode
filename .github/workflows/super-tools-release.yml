@@ -1,0 +1,99 @@
+name: Super Tools Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to npm (requires owner approval, protected npm-release environment, matching tag, and private:false)"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-pack:
+    name: Verify and pack standalone artifact
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Setup Bun and workspace dependencies
+        uses: ./.github/actions/setup-bun
+      - name: Test Super Tools
+        working-directory: packages/super-tools
+        run: bun run test
+      - name: Typecheck Super Tools
+        working-directory: packages/super-tools
+        run: bun run typecheck
+      - name: Verify npm archive contents
+        working-directory: packages/super-tools
+        run: bun run check:pack
+      - name: Verify clean install and OpenCode host activation
+        working-directory: packages/super-tools
+        run: bun run check:standalone
+      - name: Pack standalone release artifact
+        working-directory: packages/super-tools
+        run: bun run pack:standalone
+      - name: Upload standalone tarball
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: opencode-super-tools-tarball
+          path: packages/super-tools/dist/standalone-release/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish with npm provenance
+    if: ${{ inputs.publish }}
+    needs: verify-and-pack
+    runs-on: ubuntu-24.04
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout tagged release
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Setup Node.js for npm Trusted Publishing
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Download verified tarball
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: opencode-super-tools-tarball
+          path: dist/standalone-release
+      - name: Enforce publication gates
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./packages/super-tools/package.standalone.json').version")"
+          PRIVATE="$(node -p "require('./packages/super-tools/package.standalone.json').private === true")"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "Publishing is allowed only from a version tag." >&2
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "opencode-super-tools-v$VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match manifest version $VERSION." >&2
+            exit 1
+          fi
+          if [ "$PRIVATE" = "true" ]; then
+            echo "The standalone manifest is still private:true. Publication is intentionally disabled until a separately approved release commit changes it." >&2
+            exit 1
+          fi
+          TARBALL="dist/standalone-release/opencode-super-tools-$VERSION.tgz"
+          test -f "$TARBALL"
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Use npm Trusted Publishing CLI
+        run: npm install --global npm@11.5.1
+      - name: Publish with provenance
+        run: npm publish "${{ steps.release.outputs.tarball }}" --provenance --access public
+
+# This workflow is manual-only. Pull requests, branch pushes and tag creation never publish.
+# Before enabling publication, configure the npm-release environment with required reviewers
+# and configure npm Trusted Publishing for this exact repository/workflow on npmjs.com.

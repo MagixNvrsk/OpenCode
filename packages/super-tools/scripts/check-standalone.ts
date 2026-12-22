@@ -282,12 +282,12 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       console.log(`OpenCode 2.6.6 clean-profile activation passed on ${process.platform}: server and GUI package parts are active.`)
     } finally {
       const hasExited = () => host.exitCode !== null || host.signalCode !== null
-            windowsKillError = [killed.stdout, killed.stderr].filter(Boolean).join("\n")
+      let windowsKillError = ""
       if (process.platform === "win32" && host.pid) {
         if (!hasExited()) {
           const killed = spawnSync("taskkill", ["/pid", String(host.pid), "/T", "/F"], { encoding: "utf8", windowsHide: true })
           if (killed.status !== 0) {
-            windowsKillError = [killed.stdout, killed.stderr].filter(Boolean).join("\\n")
+            windowsKillError = [killed.stdout, killed.stderr].filter(Boolean).join("\n")
           }
         }
       } else if (!hasExited()) {
@@ -317,9 +317,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
             resolvePromise()
           })
         })
-        })
       }
-    }
+    }    }
   }
 
   console.log("Clean npm install verified with @opencode/plugin@2.6.6; server, TUI, RPC and GUI types passed.")

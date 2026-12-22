@@ -70,13 +70,16 @@
 - [ ] Define safe model-change semantics: apply changes to newly created sessions/tasks, and handle an already-open participant session without silently losing its conversation or active work.
 - [ ] Add tests for independent selections, local/cloud provider choices, inheritance, unavailable models, persistence/restart recovery and model changes during/after execution.
 - [ ] Add editable participant roles and custom roles, with configurable responsibilities, system/persona instructions and constraints per agent.
+- [ ] Add team-size configuration that lets the user choose from 2 to 5 agents for a team.
+- [ ] Let the user assign a role to each agent when creating or editing the team; support built-in and custom roles, and allow role assignments to be changed independently without resetting the agent's model, persona or skills.
+- [ ] Validate team composition (2–5 agents and valid role assignments) before saving or starting work; make the selected agents and their roles visible in GUI, TUI and RPC.
 - [ ] Add per-agent skill management: enable/disable skills, attach reusable skill definitions and configure skill-specific instructions; make the effective skill set visible to the user.
 - [ ] Keep role/persona/skill configuration independent for each participant, persist it across restarts, and expose editing through GUI, TUI and RPC.
 - [ ] Define safe permission boundaries for skills and tools; editing an agent's role or skills must not silently grant broader filesystem, shell, network or approval permissions.
 - [ ] Apply configuration changes predictably to new tasks/sessions and preserve active work and conversation history; validate missing or incompatible skills before execution.
 - [ ] Add tests for custom roles, instruction editing, skill enable/disable, persistence, permission boundaries, invalid skills and configuration changes during execution.
 
-**Exit criteria:** users can see and configure the model used by each agent independently, including local-versus-cloud choice, without changing the model of other participants or disrupting active work.
+**Exit criteria:** users can create a team of 2–5 agents, assign built-in or custom roles, edit each agent's role/persona/skills, and independently select a local or cloud model for every agent. Configuration is visible across GUI, TUI and RPC, persists across restarts, respects permission boundaries and does not disrupt active work.
 
 ### Non-goals and safeguards
 - Do not merge PR #1 or change main as part of this work without separate approval.
@@ -153,14 +156,16 @@
 - [ ] Сохранять выбор провайдера и модели для каждого участника и предоставлять одинаковые настройки через GUI, TUI и RPC; перед запуском проверять доступность выбранной пары provider/model.
 - [ ] Определить безопасное применение изменений: новые настройки должны действовать для новых сессий/задач; изменение модели уже открытой сессии не должно незаметно терять историю диалога или прерывать активную работу.
 - [ ] Добавить тесты независимого выбора моделей, локальных/облачных провайдеров, наследования, недоступных моделей, сохранения после перезапуска и изменения модели во время/после выполнения.
-- [ ] Добавить редактирование ролей участников и создание собственных ролей с настройкой обязанностей, системных инструкций (persona) и ограничений каждого агента.
+- [ ] Добавить настройку размера команды: пользователь может выбрать от 2 до 5 агентов.
+- [ ] Разрешить назначать роль каждому агенту при создании и редактировании команды; поддержать встроенные и пользовательские роли, а также независимую смену роли без сброса модели, persona или навыков агента.
+- [ ] Проверять состав команды перед сохранением и запуском: от 2 до 5 агентов, корректные назначения ролей; показывать выбранных агентов и их роли в GUI, TUI и RPC.
 - [ ] Добавить управление навыками отдельно для каждого агента: включение/отключение навыков, подключение переиспользуемых описаний навыков и настройку инструкций к ним; показывать пользователю фактический набор доступных навыков.
 - [ ] Хранить настройки роли, persona и навыков независимо для каждого участника, сохранять их после перезапуска и предоставить редактирование через GUI, TUI и RPC.
 - [ ] Определить безопасные границы прав навыков и инструментов: изменение роли или навыков не должно незаметно расширять разрешения на файловую систему, shell, сеть или подтверждение опасных действий.
 - [ ] Предусмотреть предсказуемое применение изменений к новым задачам/сессиям без потери активной работы и истории; до запуска проверять отсутствующие и несовместимые навыки.
 - [ ] Добавить тесты пользовательских ролей, редактирования инструкций, включения/отключения навыков, сохранения настроек, границ разрешений, некорректных навыков и изменений конфигурации во время выполнения.
 
-**Критерий завершения:** пользователь может независимо выбирать локальную или облачную модель для каждого агента, не меняя настройки остальных участников и не нарушая текущую работу.
+**Критерий завершения:** пользователь может создать команду из 2–5 агентов, назначить встроенные или собственные роли, редактировать роль/persona/навыки каждого агента и независимо выбирать для него локальную или облачную модель. Настройки доступны через GUI, TUI и RPC, сохраняются после перезапуска, соблюдают границы разрешений и не нарушают активную работу.
 
 ### Ограничения и гарантии
 - Не сливать PR #1 и не менять main в рамках этой работы без отдельного разрешения.

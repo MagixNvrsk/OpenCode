@@ -138,10 +138,10 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
   run("npx", ["tsc", "--noEmit", "-p", "tsconfig.super-tools.json"], consumer)
   run("npx", ["tsc", "--noEmit", "-p", "node_modules/opencode-super-tools/gui/tsconfig.json"], consumer)
 
-  if (process.platform === "linux") {
+  if (process.platform === "linux" || process.platform === "win32") {
     run("npm", ["install", "--no-audit", "--no-fund", "--no-save", "@opencode/cli@2.6.6"], consumer)
-    const opencode = join(consumer, "node_modules", ".bin", "opencode")
-    const version = run(opencode, ["--version"], consumer).trim()
+    const opencode = join(consumer, "node_modules", "@opencode", "cli", "bin", "opencode.cjs")
+    const version = run(process.execPath, [opencode, "--version"], consumer).trim()
     if (!version.includes("2.6.6")) throw new Error(`Expected OpenCode 2.6.6, received: ${version}`)
 
     const home = join(temp, "opencode-home")
@@ -163,11 +163,12 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
     await new Promise<void>((resolvePromise, reject) => portProbe.close((error) => error ? reject(error) : resolvePromise()))
 
     const password = "super-tools-clean-profile"
-    const host = spawn(opencode, ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)], {
+    const host = spawn(process.execPath, [opencode, "--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)], {
       cwd: consumer,
       env: {
         ...process.env,
         HOME: home,
+        USERPROFILE: home,
         XDG_CONFIG_HOME: join(home, ".config"),
         OPENCODE_CONFIG_DIR: configDir,
         OPENCODE_CONFIG: join(configDir, "opencode.json"),
@@ -230,49 +231,59 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       if (!guiPayload.includes("1.22") || !guiPayload.includes("init.ts") || !guiPayload.includes("team.create")) {
         throw new Error(`OpenCode did not activate and expose the Super Tools GUI manifest and entry source: ${guiPayload.slice(0, 4000)}`)
       }
+      if (process.platform === "linux") {
       const tuiClient = spawn("script", ["-q", "-e", "-c", `${opencode} --print-logs --server http://127.0.0.1:${port}`, "/dev/null"], {
-        cwd: consumer,
-        env: {
-          ...process.env,
-          HOME: home,
-          XDG_CONFIG_HOME: join(home, ".config"),
-          OPENCODE_CONFIG_DIR: configDir,
-          OPENCODE_CONFIG: join(configDir, "opencode.json"),
-          OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugins: [installed] }),
-          XDG_DATA_HOME: join(home, ".local", "share"),
-          XDG_CACHE_HOME: join(home, ".cache"),
-          OPENCODE_PASSWORD: password,
-          OPENCODE_LOG_LEVEL: "DEBUG",
-          TERM: "xterm-256color",
-          COLUMNS: "120",
-          LINES: "40",
-        },
-        stdio: ["pipe", "pipe", "pipe"],
-      })
-      let tuiOutput = ""
-      tuiClient.stdout.on("data", (chunk) => { tuiOutput += String(chunk) })
-      tuiClient.stderr.on("data", (chunk) => { tuiOutput += String(chunk) })
-      const tuiDeadline = Date.now() + 10000
-      while (Date.now() < tuiDeadline && !tuiOutput.includes("opencode.super-tools")) {
-        if (tuiClient.exitCode !== null) break
-        await new Promise((resolvePromise) => setTimeout(resolvePromise, 250))
-      }
-      tuiClient.stdin.write("\x03")
-      await new Promise<void>((resolvePromise) => {
-        if (tuiClient.exitCode !== null) return resolvePromise()
-        tuiClient.once("exit", () => resolvePromise())
-        setTimeout(() => { tuiClient.kill("SIGKILL"); resolvePromise() }, 5000)
-      })
-      if (!tuiOutput.includes("opencode.super-tools") || !tuiOutput.includes("plugin operation completed")) {
-        throw new Error(`OpenCode TUI did not activate the installed Super Tools TUI part: ${tuiOutput.slice(-8000)}`)
-      }
-      console.log("OpenCode 2.6.6 clean-profile activation passed: server, TUI and GUI package parts are active.")
+          cwd: consumer,
+          env: {
+            ...process.env,
+            HOME: home,
+            XDG_CONFIG_HOME: join(home, ".config"),
+            OPENCODE_CONFIG_DIR: configDir,
+            OPENCODE_CONFIG: join(configDir, "opencode.json"),
+            OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugins: [installed] }),
+            XDG_DATA_HOME: join(home, ".local", "share"),
+            XDG_CACHE_HOME: join(home, ".cache"),
+            OPENCODE_PASSWORD: password,
+            OPENCODE_LOG_LEVEL: "DEBUG",
+            TERM: "xterm-256color",
+            COLUMNS: "120",
+            LINES: "40",
+          },
+          stdio: ["pipe", "pipe", "pipe"],
+        })
+        let tuiOutput = ""
+        tuiClient.stdout.on("data", (chunk) => { tuiOutput += String(chunk) })
+        tuiClient.stderr.on("data", (chunk) => { tuiOutput += String(chunk) })
+        const tuiDeadline = Date.now() + 10000
+        while (Date.now() < tuiDeadline && !tuiOutput.includes("opencode.super-tools")) {
+          if (tuiClient.exitCode !== null) break
+          await new Promise((resolvePromise) => setTimeout(resolvePromise, 250))
+        }
+        tuiClient.stdin.write("\x03")
+        await new Promise<void>((resolvePromise) => {
+          if (tuiClient.exitCode !== null) return resolvePromise()
+          tuiClient.once("exit", () => resolvePromise())
+          setTimeout(() => { tuiClient.kill("SIGKILL"); resolvePromise() }, 5000)
+        })
+        if (!tuiOutput.includes("opencode.super-tools") || !tuiOutput.includes("plugin operation completed")) {
+          throw new Error(`OpenCode TUI did not activate the installed Super Tools TUI part: ${tuiOutput.slice(-8000)}`)
+        }
+    
+    }
+    console.log(`OpenCode 2.6.6 clean-profile activation passed on ${process.platform}: server and GUI package parts are active.`)
     } finally {
-      host.kill("SIGTERM")
+      if (process.platform === "win32" && host.pid) {
+        spawnSync("taskkill", ["/pid", String(host.pid), "/T", "/F"], { encoding: "utf8", windowsHide: true })
+      } else {
+        host.kill("SIGTERM")
+      }
       await new Promise<void>((resolvePromise) => {
         if (host.exitCode !== null) return resolvePromise()
         host.once("exit", () => resolvePromise())
-        setTimeout(() => { host.kill("SIGKILL"); resolvePromise() }, 5000)
+        setTimeout(() => {
+          if (process.platform !== "win32") host.kill("SIGKILL")
+          resolvePromise()
+        }, 5000)
       })
     }
   }

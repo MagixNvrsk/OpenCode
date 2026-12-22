@@ -22,7 +22,7 @@ if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {
 await rm(output, { recursive: true, force: true })
 const stage = join(output, "package")
 await mkdir(stage, { recursive: true })
-for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md"]) {
+for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md", "COMPATIBILITY.md", "TROUBLESHOOTING.md"]) {
   await cp(join(root, entry), join(stage, entry), { recursive: true })
 }
 await cp(join(root, "package.standalone.json"), join(stage, "package.json"))

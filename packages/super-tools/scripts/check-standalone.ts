@@ -52,7 +52,7 @@ try {
   await mkdir(stage, { recursive: true })
   await mkdir(consumer, { recursive: true })
 
-  for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md"]) {
+  for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md", "COMPATIBILITY.md", "TROUBLESHOOTING.md"]) {
     await cp(join(root, entry), join(stage, entry), { recursive: true })
   }
 

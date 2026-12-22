@@ -201,7 +201,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       let ready = false
       const deadline = Date.now() + 60000
       while (Date.now() < deadline) {
-        if (hostSpawnError) throw new Error(`Could not start OpenCode 2.6.6: ${hostSpawnError.message}.\\n${hostOutput}`)
+        if (hostSpawnError) throw new Error(`Could not start OpenCode 2.6.6: ${hostSpawnError.message}.\n${hostOutput}`)
         if (host.exitCode !== null) throw new Error(`OpenCode exited before becoming ready (code ${host.exitCode}).\n${hostOutput}`)
         try {
           const response = await request("/api/info")

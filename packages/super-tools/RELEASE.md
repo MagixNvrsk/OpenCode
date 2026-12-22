@@ -1,39 +1,31 @@
 # Super Tools Release Procedure
 
-## Current state
+## Current beta candidate
 
 - npm package: `opencode-super-tools`
+- Candidate version: `0.1.0-beta.0`
 - Standalone manifest: `packages/super-tools/package.standalone.json`
-- Current candidate version: `0.1.0`
-- Publication is intentionally disabled: the standalone manifest remains `private: true`.
-- No npm token is stored in pull-request CI. Publication uses npm Trusted Publishing (OIDC) and provenance.
+- The standalone manifest is public-packable (`private: false`).
+- Release verification and publication jobs run on `windows-2025` only.
+- No long-lived npm token is stored in CI. Publication uses npm Trusted Publishing (OIDC) and provenance.
 
-## Prepare a candidate
+## Candidate verification
 
-1. Run `bun run release:prepare -- <VERSION>` to update the standalone manifest version and move the accepted Unreleased entries in `CHANGELOG.md` into a dated version section. Review both changes; the command does not commit or tag.
-2. Confirm the supported OpenCode host and SDK versions in `ROADMAP.md`, `README.md` and `README.ru.md`.
-3. Run `bun run test`, `bun run typecheck`, `bun run check:pack`, `bun run check:standalone`, and `bun run pack:standalone` from this directory.
-4. Review the generated tarball contents and install it in a clean profile.
-5. Push a tag named `opencode-super-tools-v<VERSION>` only after the candidate is approved.
+1. Run `bun run test`, `bun run typecheck`, `bun run check:pack`, `bun run check:standalone`, and `bun run pack:standalone` from this directory.
+2. Verify the generated tarball and `SHA256SUMS` together.
+3. Test installation in a clean profile and confirm OpenCode host activation.
+4. Keep the beta version and changelog entry synchronized.
 
-## Dry run
+## Beta publication
 
-Run the **Super Tools Release** workflow manually with `publish=false`. It repeats the standalone checks and uploads the exact tarball as a workflow artifact. This path has no publication permission and does not require npm credentials.
+1. Ensure the `Super Tools Release` workflow on the repository default branch is the Windows-only version.
+2. Create the exact tag `opencode-super-tools-v0.1.0-beta.0` on the reviewed candidate commit.
+3. Configure the protected GitHub environment `npm-release` with required reviewers.
+4. Configure npm Trusted Publishing for this exact GitHub repository and workflow. Do not add a long-lived npm token to PR or general CI.
+5. Manually dispatch **Super Tools Release** with `publish=true` from the matching tag.
+6. The workflow verifies and packs the candidate, verifies the checksum, enforces the tag/version/private gates, and publishes with provenance using the npm `beta` dist-tag.
 
-GitHub only makes a `workflow_dispatch` workflow available after its workflow file exists on the repository's default branch. If this file is present only on a feature branch, the manual workflow will not appear in the Actions UI and cannot be dispatched yet. Do not change the default branch or merge a feature PR solely to expose the dry-run workflow. Until it is available, run the five verification/packing commands from **Prepare a candidate** locally (or in an already-approved CI environment) and retain the generated tarball and `SHA256SUMS` together. This limitation does not authorize publication.
-
-## Publication gates
-
-Actual publication is a separate manual action and requires all of the following:
-
-- Explicit release authorization from the repository owner.
-- `private: false` in the standalone manifest committed on the tagged revision.
-- A tag exactly matching `opencode-super-tools-v<VERSION>` and the manifest version.
-- A protected GitHub environment named `npm-release` with required reviewers.
-- npm Trusted Publishing configured for this repository and workflow; do not add a long-lived npm token to PR or general CI.
-- The workflow manually dispatched with `publish=true`.
-
-The publish job uses npm OIDC trusted publishing and `npm publish --provenance --access public`. It is not triggered by pull requests, pushes, or tag creation alone. If any gate is missing, publication must fail closed.
+The workflow is manual-only. Pull requests, branch pushes and tag creation never publish. The workflow must complete successfully before the changelog or release status is described as published.
 
 ## Rollback / deprecation
 

@@ -142,10 +142,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
     run("npm", ["install", "--no-audit", "--no-fund", "--no-save", "@opencode/cli@2.6.6"], consumer)
     const opencode = process.platform === "win32"
       ? join(consumer, "node_modules", "@opencode", `cli-windows-${process.arch}`, "bin", "opencode.exe")
-      : join(consumer, "node_modules", "@opencode", "cli", "bin", "opencode.cjs")
-    const version = process.platform === "win32"
-      ? run(opencode, ["--version"], consumer).trim()
-      : run(process.execPath, [opencode, "--version"], consumer).trim()
+      : join(consumer, "node_modules", "@opencode", "cli", "bin", "opencode.exe")
+    const version = run(opencode, ["--version"], consumer).trim()
     if (!version.includes("2.6.6")) throw new Error(`Expected OpenCode 2.6.6, received: ${version}`)
 
     const home = join(temp, "opencode-home")
@@ -168,10 +166,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
 
     const password = "super-tools-clean-profile"
     const host = spawn(
-      process.platform === "win32" ? opencode : process.execPath,
-      process.platform === "win32"
-        ? ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)]
-        : [opencode, "--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)],
+      opencode,
+      ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)],
       {
         cwd: consumer,
         env: {
@@ -242,7 +238,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         throw new Error(`OpenCode did not activate and expose the Super Tools GUI manifest and entry source: ${guiPayload.slice(0, 4000)}`)
       }
       if (process.platform === "linux") {
-        const tuiClient = spawn("script", ["-q", "-e", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(opencode)} --print-logs --server http://127.0.0.1:${port}`, "/dev/null"], {
+        const tuiClient = spawn("script", ["-q", "-e", "-c", `${JSON.stringify(opencode)} --print-logs --server http://127.0.0.1:${port}`, "/dev/null"], {
           cwd: consumer,
           env: {
             ...process.env,

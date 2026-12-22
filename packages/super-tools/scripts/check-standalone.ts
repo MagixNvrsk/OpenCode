@@ -24,7 +24,7 @@ try {
   await mkdir(stage, { recursive: true })
   await mkdir(consumer, { recursive: true })
 
-  for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md"]) {
+  for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md", "tsconfig.json"]) {
     await cp(join(root, entry), join(stage, entry), { recursive: true })
   }
 
@@ -61,6 +61,7 @@ console.log("Standalone server, TUI and RPC entry points loaded.")
 `)
 
   run("bun", ["run", "smoke.mjs"], consumer)
+  run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/tsconfig.json"], consumer)
   run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/gui/tsconfig.json"], consumer)
 
   console.log("Clean npm install verified with @opencode/plugin@2.6.6; server, TUI, RPC and GUI types passed.")

@@ -10,7 +10,7 @@
 
 ## Prepare a candidate
 
-1. Update the standalone manifest version and move the accepted entries in `CHANGELOG.md` from Unreleased into a dated version section.
+1. Run `bun run release:prepare -- <VERSION>` to update the standalone manifest version and move the accepted Unreleased entries in `CHANGELOG.md` into a dated version section. Review both changes; the command does not commit or tag.
 2. Confirm the supported OpenCode host and SDK versions in `ROADMAP.md`, `README.md` and `README.ru.md`.
 3. Run `bun run test`, `bun run typecheck`, `bun run check:pack`, `bun run check:standalone`, and `bun run pack:standalone` from this directory.
 4. Review the generated tarball contents and install it in a clean profile.

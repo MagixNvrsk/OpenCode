@@ -87,7 +87,15 @@ export default plugin.defineWindow((ctx) => {
   }
 
   async function select(key: string, options: Choice[]): Promise<string | undefined> {
-    return await Dialog.SelectAsync({ title: I18n.T(key), options })
+    const selected = await Dialog.SelectAsync({
+      title: I18n.T(key),
+      options: options.map((option) => ({
+        value: option.value,
+        label: option.title,
+        ...(option.description ? { description: option.description } : {}),
+      })),
+    })
+    return selected ?? undefined
   }
 
   async function notify(title: string, body: string) {
@@ -379,10 +387,10 @@ export default plugin.defineWindow((ctx) => {
           ui.frame({ direction: "col", w: "full", pad: 12, gap: 8, fill: "surface-1", border: "border-weak", borderWidth: 1 }, [
             ui.row({ align: "center", justify: "between", gap: 8 }, [
               ui.text(team.name, { weight: "semibold" }),
-              ui.badge({ text: label(team.status), variant: team.status === "running" ? "success" : "secondary" }),
+              ui.badge({ text: label(team.status), variant: team.status === "running" ? "success" : "neutral" }),
             ]),
             ui.text(I18n.T("participants") + ": " + (team.participants ?? []).map((item) => item.name + " (" + item.role + ")").join(", "), { size: 12, color: "text-weak" }),
-            ui.row({ gap: 6, wrap: "wrap" }, [
+            ui.row({ gap: 6, wrap: true }, [
               ...(team.status === "running"
                 ? [ui.button({ text: I18n.T("pause"), size: "small", onPress: view.Handler(() => action(team.id, "team.pause")) })]
                 : team.status === "paused"

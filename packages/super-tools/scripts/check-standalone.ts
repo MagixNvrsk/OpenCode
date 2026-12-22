@@ -59,9 +59,16 @@ try {
     throw new Error("The installed GUI manifest is missing the expected contract or entry point.")
   }
 
-  await writeFile(join(consumer, "smoke.mjs"), `import server from "@opencode/super-tools"
+  await writeFile(join(consumer, "smoke.mjs"), `import path from "node:path"
+import server from "@opencode/super-tools"
 import tui from "@opencode/super-tools/tui"
 import { SuperToolsRpc } from "@opencode/super-tools/rpc"
+import { Host } from "@opencode/plugin/host"
+
+const entrypoints = Host.resolve({ directory: path.join(process.cwd(), "node_modules", "@opencode", "super-tools") })
+if (!entrypoints.server || !entrypoints.tui || !entrypoints.rpc || entrypoints.gui?.format !== "psychoscript") {
+  throw new Error(`OpenCode SDK could not resolve all installed package parts: ${JSON.stringify(entrypoints)}`)
+}
 
 if (server.id !== "super-tools" || typeof server.setup !== "function") {
   throw new Error("Server entry point did not load as an OpenCode plugin.")

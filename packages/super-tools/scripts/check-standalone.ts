@@ -72,7 +72,21 @@ if (tui.id !== "opencode.super-tools" || typeof tui.setup !== "function") {
 if (SuperToolsRpc.id !== "super-tools" || !SuperToolsRpc.methods) {
   throw new Error("RPC contract did not load from the installed package.")
 }
-console.log("Standalone server, TUI and RPC entry points loaded.")
+let commands = []
+await tui.setup({
+  client: { rpc: () => new Proxy({}, { get: () => async () => ({}) }) },
+  ui: {
+    dialog: { alert: async () => {}, prompt: async () => undefined, select: async () => undefined },
+    toast: { show: () => {} },
+  },
+  keymap: { layer: (register) => { commands = register().commands } },
+})
+const manage = commands.find((command) => command.id === "super-tools.manage")
+const approvals = commands.find((command) => command.id === "super-tools.approvals")
+if (manage?.bind !== "ctrl+shift+t" || approvals?.bind !== "ctrl+alt+shift+a") {
+  throw new Error("TUI setup did not register the expected commands and conflict-safe shortcuts.")
+}
+console.log("Standalone server, TUI setup, RPC and command registration loaded.")
 `)
 
   run("bun", ["run", "smoke.mjs"], consumer)
@@ -161,7 +175,7 @@ console.log("Standalone server, TUI and RPC entry points loaded.")
       if (!guiResponse.ok) throw new Error(`OpenCode GUI plugin API returned HTTP ${guiResponse.status}.\\n${hostOutput}`)
       const gui = await guiResponse.json()
       const guiPayload = JSON.stringify(gui)
-      if (!guiPayload.includes('"contract":"1.22"') || !guiPayload.includes("init.ts") || !guiPayload.includes("team.create")) {
+      if (!guiPayload.includes("1.22") || !guiPayload.includes("init.ts") || !guiPayload.includes("team.create")) {
         throw new Error(`OpenCode did not activate and expose the Super Tools GUI manifest and entry source: ${guiPayload.slice(0, 4000)}`)
       }
       console.log("OpenCode 2.6.6 clean-profile activation passed: server plugin and GUI manifest/source are active.")

@@ -1,6 +1,6 @@
 # OpenCode Super Tools
 
-[English](README.md) | **Русский** | [Дорожная карта самостоятельного релиза](ROADMAP.md) | [История изменений](CHANGELOG.md) | [Процедура релиза](RELEASE.md)
+[English](README.md) | **Русский** | [Дорожная карта самостоятельного релиза](ROADMAP.md) | [История изменений](CHANGELOG.md) | [Процедура релиза](RELEASE.md) | [Совместимость](COMPATIBILITY.md) | [Устранение неполадок](TROUBLESHOOTING.md)
 
 Экспериментальный плагин оркестрации команд для OpenCode.
 

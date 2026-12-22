@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, rm } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 
@@ -12,7 +13,7 @@ const manifest = JSON.parse(await readFile(join(root, "package.standalone.json")
 }
 
 if (manifest.name !== "opencode-super-tools") throw new Error(`Unexpected standalone package name: ${manifest.name}`)
-if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
+if (!/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
   throw new Error(`Standalone package version is not valid semver: ${manifest.version}`)
 }
 if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {
@@ -53,5 +54,10 @@ const required = [
 const paths = new Set(artifact.files.map((file) => file.path))
 const missing = required.filter((path) => !paths.has(path))
 if (missing.length) throw new Error(`Standalone tarball is missing required files: ${missing.join(", ")}`)
-console.log(`Standalone artifact: ${join(output, artifact.filename)} (${artifact.size} bytes)`)
+
+const tarballPath = join(output, artifact.filename)
+const digest = createHash("sha256").update(await readFile(tarballPath)).digest("hex")
+await writeFile(join(output, "SHA256SUMS"), `${digest}  ${artifact.filename}\n`, "utf8")
+console.log(`Standalone artifact: ${tarballPath} (${artifact.size} bytes)`)
+console.log(`SHA-256: ${digest}`)
 console.log(`Package: ${manifest.name}@${manifest.version}; private: ${manifest.private === true}`)

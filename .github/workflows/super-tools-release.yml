@@ -14,8 +14,11 @@ permissions:
 
 jobs:
   verify-and-pack:
-    name: Verify and pack standalone artifact
-    runs-on: ubuntu-24.04
+    name: Verify and pack standalone artifact (Windows)
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -50,10 +53,13 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish with npm provenance
+    name: Publish with npm provenance (Windows)
     if: ${{ inputs.publish }}
     needs: verify-and-pack
-    runs-on: ubuntu-24.04
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
     environment: npm-release
     permissions:
       contents: read
@@ -99,8 +105,8 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Use npm Trusted Publishing CLI
         run: npm install --global npm@11.5.1
-      - name: Publish with provenance
-        run: npm publish "${{ steps.release.outputs.tarball }}" --provenance --access public
+      - name: Publish beta with provenance
+        run: npm publish "${{ steps.release.outputs.tarball }}" --provenance --access public --tag beta
 
 # This workflow is manual-only. Pull requests, branch pushes and tag creation never publish.
 # Before enabling publication, configure the npm-release environment with required reviewers

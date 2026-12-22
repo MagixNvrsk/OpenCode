@@ -1,6 +1,6 @@
 # OpenCode Super Tools
 
-[English](README.md) | **Русский**
+[English](README.md) | **Русский** | [Дорожная карта самостоятельного релиза](ROADMAP.md)
 
 Экспериментальный плагин оркестрации команд для OpenCode 2.2.7.
 

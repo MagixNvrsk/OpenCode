@@ -129,7 +129,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
     await new Promise<void>((resolvePromise, reject) => portProbe.close((error) => error ? reject(error) : resolvePromise()))
 
     const password = "super-tools-clean-profile"
-    const host = spawn(opencode, ["serve", "--hostname", "127.0.0.1", "--port", String(port)], {
+    const host = spawn(opencode, ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)], {
       cwd: consumer,
       env: {
         ...process.env,
@@ -137,6 +137,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         XDG_CONFIG_HOME: join(home, ".config"),
         OPENCODE_CONFIG_DIR: configDir,
         OPENCODE_CONFIG: join(configDir, "opencode.json"),
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ plugins: [installed] }),
         XDG_DATA_HOME: join(home, ".local", "share"),
         XDG_CACHE_HOME: join(home, ".cache"),
         OPENCODE_PASSWORD: password,
@@ -165,6 +166,13 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         await new Promise((resolvePromise) => setTimeout(resolvePromise, 500))
       }
       if (!ready) throw new Error(`OpenCode 2.6.6 did not become ready.\n${hostOutput}`)
+
+      const configResponse = await request("/api/config")
+      if (!configResponse.ok) throw new Error(`OpenCode config API returned HTTP ${configResponse.status}.\\n${hostOutput}`)
+      const activeConfig = await configResponse.json()
+      if (!JSON.stringify(activeConfig).includes(installed)) {
+        throw new Error(`The clean OpenCode profile did not load its Super Tools plugin path: ${JSON.stringify(activeConfig).slice(0, 4000)}\\n${hostOutput}`)
+      }
 
       const pluginsResponse = await request("/api/plugin")
       if (!pluginsResponse.ok) throw new Error(`OpenCode plugin API returned HTTP ${pluginsResponse.status}.\n${hostOutput}`)

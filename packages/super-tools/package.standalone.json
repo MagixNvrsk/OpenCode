@@ -29,7 +29,9 @@
     "README.md",
     "README.ru.md",
     "CHANGELOG.md",
-    "RELEASE.md"
+    "RELEASE.md",
+    "COMPATIBILITY.md",
+    "TROUBLESHOOTING.md"
   ],
   "exports": {
     ".": "./src/index.ts",

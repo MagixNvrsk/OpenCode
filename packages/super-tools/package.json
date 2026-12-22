@@ -36,7 +36,8 @@
     "test": "bun test --only-failures",
     "check:pack": "bun run scripts/check-pack.ts",
     "check:standalone": "bun run scripts/check-standalone.ts",
-    "pack:standalone": "bun run scripts/pack-standalone.ts"
+    "pack:standalone": "bun run scripts/pack-standalone.ts",
+    "release:prepare": "bun run scripts/prepare-release.ts"
   },
   "dependencies": {
     "@opencode/plugin": "2.2.7"

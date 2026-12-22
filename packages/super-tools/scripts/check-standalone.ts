@@ -116,7 +116,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
     await writeFile(join(configDir, "opencode.json"), JSON.stringify({
       $schema: "https://opencode.ai/config.json",
       plugins: [installed],
-    }, null, 2) + "\\n")
+    }, null, 2) + "\n")
 
     const portProbe = createServer()
     await new Promise<void>((resolvePromise, reject) => {
@@ -155,24 +155,24 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       let ready = false
       const deadline = Date.now() + 60000
       while (Date.now() < deadline) {
-        if (host.exitCode !== null) throw new Error(`OpenCode exited before becoming ready (code ${host.exitCode}).\\n${hostOutput}`)
+        if (host.exitCode !== null) throw new Error(`OpenCode exited before becoming ready (code ${host.exitCode}).\n${hostOutput}`)
         try {
           const response = await request("/api/info")
           if (response.ok) { ready = true; break }
         } catch {}
         await new Promise((resolvePromise) => setTimeout(resolvePromise, 500))
       }
-      if (!ready) throw new Error(`OpenCode 2.6.6 did not become ready.\\n${hostOutput}`)
+      if (!ready) throw new Error(`OpenCode 2.6.6 did not become ready.\n${hostOutput}`)
 
       const pluginsResponse = await request("/api/plugin")
-      if (!pluginsResponse.ok) throw new Error(`OpenCode plugin API returned HTTP ${pluginsResponse.status}.\\n${hostOutput}`)
+      if (!pluginsResponse.ok) throw new Error(`OpenCode plugin API returned HTTP ${pluginsResponse.status}.\n${hostOutput}`)
       const plugins = await pluginsResponse.json()
       if (!JSON.stringify(plugins).includes('"super-tools"')) {
-        throw new Error(`OpenCode 2.6.6 did not activate the Super Tools server plugin: ${JSON.stringify(plugins)}\\n${hostOutput}`)
+        throw new Error(`OpenCode 2.6.6 did not activate the Super Tools server plugin: ${JSON.stringify(plugins)}\n${hostOutput}`)
       }
 
       const guiResponse = await request("/api/plugin/gui?id=super-tools&include=files")
-      if (!guiResponse.ok) throw new Error(`OpenCode GUI plugin API returned HTTP ${guiResponse.status}.\\n${hostOutput}`)
+      if (!guiResponse.ok) throw new Error(`OpenCode GUI plugin API returned HTTP ${guiResponse.status}.\n${hostOutput}`)
       const gui = await guiResponse.json()
       const guiPayload = JSON.stringify(gui)
       if (!guiPayload.includes("1.22") || !guiPayload.includes("init.ts") || !guiPayload.includes("team.create")) {

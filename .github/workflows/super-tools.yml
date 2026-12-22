@@ -24,8 +24,12 @@ permissions:
 
 jobs:
   test:
-    name: Super Tools (Windows 2025)
-    runs-on: windows-2025
+    name: Super Tools (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
@@ -49,10 +53,10 @@ jobs:
       - name: Verify standalone candidate checksum
         working-directory: packages/super-tools/dist/standalone-release
         run: sha256sum --check SHA256SUMS
-      - name: Upload Windows standalone candidate
+      - name: Upload standalone candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: opencode-super-tools-windows-candidate
+          name: opencode-super-tools-${{ matrix.os }}-candidate
           path: |
             packages/super-tools/dist/standalone-release/*.tgz
             packages/super-tools/dist/standalone-release/SHA256SUMS
@@ -70,3 +74,32 @@ jobs:
       - name: Test changed core skill integration
         working-directory: packages/core
         run: bun test test/config/skill.test.ts
+
+  compare-artifacts:
+    name: Compare standalone artifacts across platforms
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download platform candidates
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: opencode-super-tools-*-candidate
+          path: artifacts
+      - name: Verify cross-platform artifact identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tarballs < <(find artifacts -type f -name '*.tgz' | sort)
+          if [[ "${#tarballs[@]}" -ne 3 ]]; then
+            echo "Expected exactly 3 platform tarballs, found ${#tarballs[@]}."
+            find artifacts -maxdepth 3 -type f -print
+            exit 1
+          fi
+          printf 'Platform artifact checksums:\n'
+          sha256sum "${tarballs[@]}"
+          unique_hashes="$(sha256sum "${tarballs[@]}" | awk '{print $1}' | sort -u | wc -l)"
+          if [[ "$unique_hashes" -ne 1 ]]; then
+            echo "Standalone tarballs differ across platforms."
+            exit 1
+          fi
+          echo "All three platforms produced byte-identical standalone tarballs."

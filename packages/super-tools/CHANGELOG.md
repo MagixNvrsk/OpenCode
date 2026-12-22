@@ -13,7 +13,7 @@ This package has not been published. The entries below describe the current rele
 - Support safe pause/resume/cancel, restart reconciliation, diagnostics and optional per-participant Git Worktree isolation.
 - Provide server, RPC, TUI and experimental Psychoscript GUI entry points from one standalone tarball.
 - Target OpenCode 2.6.6, `@opencode/plugin@2.6.6` and GUI contract 1.22. The workspace development package remains on SDK 2.2.7.
-- Verify clean npm installation, runtime exports and server/TUI/GUI typechecks on Ubuntu, Windows and macOS; run full clean-profile host activation and interactive TUI reconciliation on Ubuntu.
+- Verify clean npm installation, runtime exports and server/TUI/GUI typechecks on Ubuntu, Windows and macOS; verify clean-profile OpenCode 2.6.6 server/GUI activation on Ubuntu and Windows, plus interactive TUI reconciliation on Ubuntu.
 - Document the tested OS matrix and distinguish package smoke checks from interactive host activation.
 
 ## Release notes

@@ -167,6 +167,10 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       }
       if (!ready) throw new Error(`OpenCode 2.6.6 did not become ready.\n${hostOutput}`)
 
+      const agentsResponse = await request("/api/agent")
+      if (!agentsResponse.ok) throw new Error(`OpenCode agent API returned HTTP ${agentsResponse.status}.\\n${hostOutput}`)
+      await agentsResponse.json()
+
       const configResponse = await request("/api/config")
       if (!configResponse.ok) throw new Error(`OpenCode config API returned HTTP ${configResponse.status}.\\n${hostOutput}`)
       const activeConfig = await configResponse.json()

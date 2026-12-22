@@ -36,11 +36,16 @@ jobs:
       - name: Pack standalone release artifact
         working-directory: packages/super-tools
         run: bun run pack:standalone
-      - name: Upload standalone tarball
+      - name: Verify standalone tarball checksum
+        working-directory: packages/super-tools/dist/standalone-release
+        run: sha256sum --check SHA256SUMS
+      - name: Upload standalone tarball and checksum
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: opencode-super-tools-tarball
-          path: packages/super-tools/dist/standalone-release/*.tgz
+          path: |
+            packages/super-tools/dist/standalone-release/*.tgz
+            packages/super-tools/dist/standalone-release/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
 
@@ -66,6 +71,9 @@ jobs:
         with:
           name: opencode-super-tools-tarball
           path: dist/standalone-release
+      - name: Verify downloaded tarball checksum
+        working-directory: dist/standalone-release
+        run: sha256sum --check SHA256SUMS
       - name: Enforce publication gates
         id: release
         shell: bash

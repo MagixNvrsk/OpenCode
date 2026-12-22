@@ -12,14 +12,14 @@
 ### Phase 0 — Compatibility and architecture audit
 - [x] Confirm the current server entry point uses Plugin.define and OpenCode's plugin context.
 - [x] Identify the current workspace-only package boundary: @opencode/super-tools is private and depends on @opencode/plugin via workspace:*.
-- [x] Identify the GUI integration as a separately registered built-in GUI plugin in packages/gui-plugins.
+- [x] Identify the GUI integration as a separately registered built-in GUI plugin in packages/gui-plugins; its complete command-driven workflow is implemented in packages/gui-plugins/src/super-tools/renderer.tsx and its English/Russian catalogs are in the adjacent i18n directory.
 - [x] Confirm a TUI plugin entry point already exists at packages/super-tools/src/tui.ts.
 - [x] Replace the server/TUI package's direct workspace:* SDK dependency with the published @opencode/plugin 2.2.7 dependency; keep the package private until the full artifact is independently installable.
 - [x] Confirm current public docs describe a package-level ./tui entry and an experimental ./gui-experimental manifest entry.
 - [ ] Map every transitive runtime import to a published package, a bundled module, or an explicitly supported host API.
 - [ ] Verify the minimum OpenCode host version and public plugin API contract against a clean stable installation.
 - [x] Identify a release compatibility boundary: the current feature branch targets OpenCode 2.2.7, while the current public Psychoscript GUI contract is 1.22 and the current published SDK is 2.6.6. The 2.2.7 host cannot be assumed to load that GUI format; standalone full-feature releases must target and test a host that supports contract 1.22 (currently 2.6.6), or provide a separately validated compatible implementation.
-- [ ] Port the built-in legacy GUI implementation to the current Psychoscript GUI plugin format (plugin.toml + entry module); legacy Electron/@opencode/plugin/gui bundles are not a valid external GUI deliverable.
+- [ ] Port the existing renderer.tsx workflow (team creation, participants, tasks, assignment, lifecycle, diagnostics, approvals, Coordinator report and task results) to the current Psychoscript GUI plugin format (plugin.toml + entry module); carry over both i18n catalogs. Legacy Electron/@opencode/plugin/gui bundles are not a valid external GUI deliverable.
 - [ ] Verify server, TUI, and GUI loading together from one npm package on a clean stable installation.
 
 **Exit criteria:** dependency and extension-point matrix is reviewed; no private workspace import is assumed to exist for external users.
@@ -79,14 +79,14 @@
 ### Этап 0 — Аудит совместимости и архитектуры
 - [x] Подтверждено, что серверная точка входа использует Plugin.define и контекст плагина OpenCode.
 - [x] Зафиксирована текущая зависимость от workspace: @opencode/super-tools закрыт для публикации (private) и зависит от @opencode/plugin через workspace:*.
-- [x] GUI-интеграция сейчас регистрируется отдельно как встроенный GUI-плагин в packages/gui-plugins.
+- [x] GUI-интеграция сейчас регистрируется отдельно как встроенный GUI-плагин в packages/gui-plugins; полный сценарий управления командами реализован в packages/gui-plugins/src/super-tools/renderer.tsx, английский и русский каталоги находятся рядом в i18n.
 - [x] Подтверждено, что точка входа TUI уже существует в packages/super-tools/src/tui.ts.
 - [x] Прямая workspace-зависимость серверного/TUI-пакета заменена на опубликованный @opencode/plugin 2.2.7; сам пакет пока остаётся private до полной независимой упаковки.
 - [x] В актуальной публичной документации подтверждены отдельная точка входа ./tui и экспериментальная точка ./gui-experimental с манифестом.
 - [ ] Составить карту всех транзитивных runtime-импортов: опубликованный пакет, включённый в сборку модуль или явно поддерживаемый API хоста.
 - [ ] Проверить минимальную версию OpenCode и публичный контракт API плагинов на чистой стабильной установке.
 - [x] Выявлена граница совместимости релиза: текущая feature-ветка основана на OpenCode 2.2.7, а актуальный публичный Psychoscript GUI-контракт — 1.22, текущий опубликованный SDK — 2.6.6. Нельзя считать, что хост 2.2.7 загрузит GUI нового формата; самостоятельный полный релиз должен целиться в хост с поддержкой контракта 1.22 (сейчас 2.6.6) либо иметь отдельно проверенную совместимую реализацию.
-- [ ] Перенести встроенный legacy GUI на актуальный формат Psychoscript GUI-плагина (plugin.toml + entry module); старые Electron/@opencode/plugin/gui bundles не подходят для внешнего GUI-релиза.
+- [ ] Перенести существующий сценарий из renderer.tsx (создание команд, участники, задачи, назначение, жизненный цикл, диагностика, подтверждения, отчёт Coordinator и результаты задач) на актуальный формат Psychoscript GUI-плагина (plugin.toml + entry module); сохранить оба i18n-каталога. Старые Electron/@opencode/plugin/gui bundles не подходят для внешнего GUI-релиза.
 - [ ] Проверить совместную загрузку server, TUI и GUI из одного npm-пакета на чистой стабильной установке.
 
 **Критерий завершения:** проверена матрица зависимостей и точек расширения; внешняя установка не предполагает наличие приватных workspace-пакетов.

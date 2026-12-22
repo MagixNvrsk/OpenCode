@@ -58,7 +58,7 @@
 - [x] Document the future public package add/list/check/disable/remove commands in both READMEs; execution is intentionally deferred until publication is authorized.
 - [ ] Collect compatibility feedback and fix critical issues before stable.
 - [ ] Publish stable 1.0.0 only after complete-feature acceptance and clean-install verification.
-- [ ] Maintain a compatibility matrix and bilingual troubleshooting guide.
+- [x] Add `COMPATIBILITY.md` with tested host/SDK/GUI/OS boundaries and `TROUBLESHOOTING.md` in English and Russian; keep macOS and post-publication install checks open until they are actually run.
 
 **Exit criteria:** public stable release with tested install, upgrade, disable, and uninstall paths.
 
@@ -126,7 +126,7 @@
 - [x] Добавить в оба README инструкции будущей установки, просмотра, проверки обновлений, отключения и удаления пакета; выполнить их можно будет только после разрешённой публикации.
 - [ ] Собрать отзывы о совместимости и устранить критические проблемы до stable.
 - [ ] Выпускать 1.0.0 только после приёмки полного набора функций и проверки чистой установки.
-- [ ] Поддерживать матрицу совместимости и двуязычное руководство по устранению неполадок.
+- [x] Добавить `COMPATIBILITY.md` с проверенными границами хоста/SDK/GUI/ОС и `TROUBLESHOOTING.md` на русском и английском; проверки macOS и установки после публикации остаются открытыми до фактического выполнения.
 
 **Критерии завершения:** публичный стабильный релиз с проверенными сценариями установки, обновления, отключения и удаления.
 

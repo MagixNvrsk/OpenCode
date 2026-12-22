@@ -50,6 +50,20 @@ jobs:
       - name: Verify reproducible standalone release packer
         working-directory: packages/super-tools
         run: bun run pack:standalone
+      - name: Verify Windows standalone candidate checksum
+        if: matrix.os == 'windows-2025'
+        working-directory: packages/super-tools/dist/standalone-release
+        run: sha256sum --check SHA256SUMS
+      - name: Upload Windows standalone candidate
+        if: matrix.os == 'windows-2025'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: opencode-super-tools-windows-candidate
+          path: |
+            packages/super-tools/dist/standalone-release/*.tgz
+            packages/super-tools/dist/standalone-release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify clean install and OpenCode 2.6.6 activation
         working-directory: packages/super-tools
         run: bun run check:standalone

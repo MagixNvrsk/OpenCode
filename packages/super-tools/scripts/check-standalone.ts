@@ -67,7 +67,7 @@ import { Host } from "@opencode/plugin/host"
 
 const entrypoints = Host.resolve({ directory: path.join(process.cwd(), "node_modules", "@opencode", "super-tools") })
 if (!entrypoints.server || !entrypoints.tui || !entrypoints.rpc || entrypoints.gui?.format !== "psychoscript") {
-  throw new Error(`OpenCode SDK could not resolve all installed package parts: ${JSON.stringify(entrypoints)}`)
+  throw new Error("OpenCode SDK could not resolve all installed package parts: " + JSON.stringify(entrypoints))
 }
 
 if (server.id !== "super-tools" || typeof server.setup !== "function") {

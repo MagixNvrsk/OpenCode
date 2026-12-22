@@ -10,7 +10,7 @@ if (!version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
 const manifestPath = resolve(root, "package.standalone.json")
 const changelogPath = resolve(root, "CHANGELOG.md")
 const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { version: string }
-if (manifest.version === version) throw new Error(\`Version \${version} is already current.\`)
+if (manifest.version === version) throw new Error("Version " + version + " is already current.")
 
 const changelog = await readFile(changelogPath, "utf8")
 const marker = "## [Unreleased]"
@@ -21,15 +21,15 @@ const nextHeading = changelog.indexOf("\n## ", bodyStart)
 if (nextHeading < 0) throw new Error("CHANGELOG.md has no version section after [Unreleased].")
 const entries = changelog.slice(bodyStart, nextHeading).trim()
 if (!entries || !entries.includes("- ")) throw new Error("The Unreleased section is empty; add release notes before preparing a version.")
-if (changelog.includes(\`## [\${version}]\`)) throw new Error(\`CHANGELOG.md already contains version \${version}.\`)
+if (changelog.includes("## [" + version + "]")) throw new Error("CHANGELOG.md already contains version " + version + ".")
 
 const date = new Date().toISOString().slice(0, 10)
 const nextChangelog = changelog.slice(0, bodyStart)
-  + \`\\n\\n## [\${version}] - \${date}\\n\\n\`
+  + "\n\n## [" + version + "] - " + date + "\n\n"
   + entries
   + changelog.slice(nextHeading)
 manifest.version = version
 
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n")
 await writeFile(changelogPath, nextChangelog)
-console.log(\`Prepared opencode-super-tools@\${version}; review package.standalone.json and CHANGELOG.md, then commit and tag opencode-super-tools-v\${version}.\`)
+console.log("Prepared opencode-super-tools@" + version + "; review package.standalone.json and CHANGELOG.md, then commit and tag opencode-super-tools-v" + version + ".")

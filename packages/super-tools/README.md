@@ -1,6 +1,6 @@
 # OpenCode Super Tools
 
-[English](README.md) | [Русский](README.ru.md) | [Standalone release roadmap](ROADMAP.md) | [Changelog](CHANGELOG.md) | [Release procedure](RELEASE.md)
+[English](README.md) | [Русский](README.ru.md) | [Standalone release roadmap](ROADMAP.md) | [Changelog](CHANGELOG.md) | [Release procedure](RELEASE.md) | [Compatibility](COMPATIBILITY.md) | [Troubleshooting](TROUBLESHOOTING.md)
 
 Experimental team orchestration for OpenCode.
 

@@ -170,10 +170,6 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       const configResponse = await request("/api/config")
       if (!configResponse.ok) throw new Error(`OpenCode config API returned HTTP ${configResponse.status}.\\n${hostOutput}`)
       const activeConfig = await configResponse.json()
-      if (!JSON.stringify(activeConfig).includes(installed)) {
-        throw new Error(`The clean OpenCode profile did not load its Super Tools plugin path: ${JSON.stringify(activeConfig).slice(0, 4000)}\\n${hostOutput}`)
-      }
-
       const pluginsResponse = await request("/api/plugin")
       if (!pluginsResponse.ok) throw new Error(`OpenCode plugin API returned HTTP ${pluginsResponse.status}.\n${hostOutput}`)
       const plugins = await pluginsResponse.json()

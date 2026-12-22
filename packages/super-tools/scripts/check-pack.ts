@@ -11,7 +11,7 @@ if (result.status !== 0) {
 const [archive] = JSON.parse(result.stdout) as Array<{ files: Array<{ path: string }> }>
 const included = new Set(archive.files.map((file) => file.path))
 const required = [
-  "package.json", "README.md", "README.ru.md",
+  "package.json", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md",
   "src/index.ts", "src/rpc.ts", "src/tui.ts",
   "gui/plugin.toml", "gui/init.ts", "gui/tsconfig.json", "gui/locales/en.json", "gui/locales/ru.json",
   "agents/developer/soul.md", "agents/reviewer/soul.md", "agents/coordinator/soul.md",

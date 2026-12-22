@@ -46,9 +46,9 @@
 ### Phase 3 — Release engineering and quality gates
 - [x] Add CI for package build, typecheck, unit tests, package contents and clean-install integration tests on Ubuntu and Windows; clean-profile OpenCode 2.6.6 activation runs on Ubuntu.
 - [x] Test against the minimum supported and current stable OpenCode versions: both currently resolve to 2.6.6; CI asserts npm latest remains 2.6.6 and tests clean-profile activation on that host. If latest moves, CI fails closed until the compatibility matrix is updated.
-- [ ] Add release automation for versioning, changelog, npm provenance where available, and npm publication.
-- [ ] Ensure secrets are only used by protected release workflows; pull-request CI must never publish.
-- [ ] Add release notes and a rollback/yank procedure.
+- [x] Add manual-only release automation: `release:prepare` updates the standalone version and dated changelog; the release workflow builds and uploads a reproducible tarball, and a separate explicitly requested publish job uses npm Trusted Publishing with provenance. Publication remains blocked while `private: true`.
+- [x] Keep pull-request CI read-only and non-publishing. The release workflow has no npm token; publication requires `publish=true`, a matching version tag, `private: false`, and the `npm-release` protected environment plus npm Trusted Publishing configuration.
+- [x] Add `CHANGELOG.md` and `RELEASE.md` with bilingual package docs, gated release steps, artifact retention, and npm deprecation/patch-release rollback guidance.
 
 **Exit criteria:** a tagged release can be reproduced by CI, published safely, and installed from npm on a clean environment.
 
@@ -113,9 +113,9 @@
 ### Этап 3 — Выпуск и контроль качества
 - [x] Добавлен CI для сборки пакета, typecheck, unit-тестов, состава npm-архива и интеграционных тестов чистой установки на Ubuntu и Windows; активация в чистом профиле OpenCode 2.6.6 выполняется на Ubuntu.
 - [x] Минимальная поддерживаемая и текущая стабильная версии сейчас обе 2.6.6; CI проверяет npm latest и активацию в чистом профиле. При изменении latest CI блокирует проверку до обновления матрицы совместимости.
-- [ ] Автоматизировать релизы: версии, changelog, npm provenance при доступности и публикацию в npm.
-- [ ] Защитить секреты публикации; CI pull request никогда не должен публиковать пакет.
-- [ ] Подготовить release notes и процедуру отката/снятия проблемной версии.
+- [x] Добавлена ручная автоматизация релиза: `release:prepare` обновляет версию standalone-пакета и датированный changelog; workflow собирает воспроизводимый tarball, а отдельная явно запрошенная публикация использует npm Trusted Publishing с provenance. Публикация остаётся заблокированной, пока `private: true`.
+- [x] CI pull request работает без прав публикации. Release workflow не использует npm token; публикация требует `publish=true`, совпадающий version tag, `private: false`, защищённое GitHub environment `npm-release` и настроенный npm Trusted Publishing.
+- [x] Добавлены `CHANGELOG.md` и `RELEASE.md`: порядок gated-релиза, хранение артефакта и процедура отзыва проблемной версии через npm deprecate и выпуск исправления.
 
 **Критерий завершения:** CI воспроизводимо собирает релиз по тегу, безопасно публикует его, а пакет устанавливается в чистом окружении.
 

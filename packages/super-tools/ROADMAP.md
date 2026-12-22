@@ -17,7 +17,7 @@
 - [x] Keep the workspace manifest on its local @opencode/plugin 2.2.7 dependency to preserve the frozen root lockfile; the separate standalone manifest pins published @opencode/plugin 2.6.6 and is verified by clean npm installation and host activation.
 - [x] Confirm current public docs describe a package-level ./tui entry and an experimental ./gui-experimental manifest entry.
 - [x] Map the standalone runtime boundary: clean tarball install resolves only published dependencies; server, TUI, RPC and GUI entrypoints resolve from the installed package; server/TUI runtime imports and GUI source typecheck without workspace aliases.
-- [x] Verify the minimum host and public plugin API contract against an unmodified OpenCode 2.6.6 CLI in a clean profile; server activation and GUI manifest/source retrieval pass.
+- [x] Verify the minimum host and public plugin API contract against an unmodified OpenCode 2.6.6 CLI in a clean profile; server activation, real TUI startup/reconciliation, and GUI manifest/source retrieval pass.
 - [x] Identify a release compatibility boundary: the current feature branch targets OpenCode 2.2.7, while the current public Psychoscript GUI contract is 1.22 and the current published SDK is 2.6.6. The 2.2.7 host cannot be assumed to load that GUI format; standalone full-feature releases must target and test a host that supports contract 1.22 (currently 2.6.6), or provide a separately validated compatible implementation.
 - [x] Complete the GUI workflow migration to the external Psychoscript format (plugin.toml + init.ts): team creation/listing, participants, task creation/assignment, lifecycle, cancel confirmation, diagnostics, approvals, Coordinator report and task results are present; English and Russian catalogs are carried over. The 2.6.6 host returns the manifest and GUI source through its plugin API. Legacy Electron/@opencode/plugin/gui bundles are not used as the standalone GUI deliverable.
 - [x] Verify all package parts from one installed tarball: the 2.6.6 host activates the server part and exposes GUI files; its plugin inventory reports server/TUI/RPC/GUI capabilities; the SDK resolver finds every export, the TUI setup smoke test registers both commands, and a real OpenCode CLI TUI connects to the clean server and completes plugin reconciliation.
@@ -26,17 +26,17 @@
 
 ### Phase 1 — Standalone package boundary
 - [x] Preliminary npm registry lookup returned E404/no public package record for the requested name `opencode-super-tools`; the standalone manifest now adopts it. CI repeats the check and fails if a public package record appears. Recheck immediately before any publication.
-- [ ] Remove private: true only when the package is independently buildable and installable.
+- [x] The tarball is independently buildable, installable and host-activated; keep private: true until explicit release authorization and protected publication workflow review.
 - [x] Keep the workspace dependency compatible with the root lockfile and upgrade the standalone manifest to published @opencode/plugin 2.6.6; clean install, runtime imports, package exports and host activation are verified.
 - [x] Preserve server orchestration, storage, recovery, permissions and Worktree behavior; existing regression/unit suites and core integration remain in CI.
-- [x] Provide stable server, TUI, RPC and GUI exports; the 2.6.6 host resolves the installed package and activates its server/GUI parts.
+- [x] Provide stable server, TUI, RPC and GUI exports; the 2.6.6 host resolves all parts, activates server/GUI, and the real CLI TUI completes plugin reconciliation.
 - [x] Add package build, archive-content verification, clean npm install, server/TUI/RPC runtime checks, server/TUI/GUI typechecks and clean-profile host activation.
 
 **Exit criteria:** npm pack produces a self-contained installable artifact; installation and activation work in a clean OpenCode profile without this monorepo.
 
 ### Phase 2 — Complete user-facing integrations
 - [x] Migrate team management to the supported external GUI format (./gui-experimental, plugin.toml, Psychoscript entry module); contract 1.22 is validated against OpenCode 2.6.6.
-- [x] Deliver TUI commands and shortcuts through the package's supported ./tui export; clean install resolves the TUI part and setup tests verify command registration and the conflict-safe approval shortcut.
+- [x] Deliver TUI commands and shortcuts through the package's supported ./tui export; clean install resolves the TUI part, setup tests verify command registration/shortcut safety, and a real CLI TUI loads it from the active server plugin list.
 - [x] Keep GUI and TUI on the same exported server RPC contract; installed-package runtime and type checks pass.
 - [x] Include English and Russian GUI strings and user documentation.
 - [ ] Verify all core workflows: create team, assign tasks, start parallel work, review/revise, human approval, Coordinator follow-ups, pause/resume/cancel, diagnostics, and Worktree isolation/cleanup.

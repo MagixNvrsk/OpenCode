@@ -21,8 +21,8 @@ if (npmNameProbe.status === 0) {
 }
 
 // The standalone compatibility test intentionally pins the supported 2.6.6 host below.
- // Do not gate this baseline test on the moving npm "latest" tag; newer hosts need
- // an explicit compatibility-matrix entry and their own activation test.
+// Do not gate this baseline test on the moving npm "latest" tag; newer hosts need
+// an explicit compatibility-matrix entry and their own activation test.
 
 const temp = await mkdtemp(join(tmpdir(), "opencode-super-tools-"))
 const stage = join(temp, "package")

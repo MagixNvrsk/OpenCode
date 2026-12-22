@@ -85,7 +85,7 @@ console.log("Standalone server, TUI and RPC entry points loaded.")
       noUncheckedIndexedAccess: false,
     },
     include: ["node_modules/@opencode/super-tools/src/**/*.ts"],
-  }, null, 2) + "\\n")
+  }, null, 2) + "\n")
   run("npx", ["tsc", "--noEmit", "-p", "tsconfig.super-tools.json"], consumer)
   run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/gui/tsconfig.json"], consumer)
 

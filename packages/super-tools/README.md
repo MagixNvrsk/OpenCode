@@ -1,6 +1,6 @@
 # OpenCode Super Tools
 
-[English](README.md) | [Русский](README.ru.md)
+[English](README.md) | [Русский](README.ru.md) | [Standalone release roadmap](ROADMAP.md)
 
 Experimental team orchestration for OpenCode 2.2.7.
 

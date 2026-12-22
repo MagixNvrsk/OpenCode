@@ -10,6 +10,13 @@ on:
       - beta
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # The plugin has its own focused workflow; do not run the monorepo test matrix for plugin-only changes.
+    paths-ignore:
+      - "packages/super-tools/**"
+      - "packages/core/test/config/skill.test.ts"
+      - "bun.lock"
+      - ".github/workflows/check-test.yml"
+      - ".github/workflows/super-tools.yml"
   workflow_dispatch:
     inputs:
       quarantine:
@@ -84,7 +91,7 @@ jobs:
       fail-fast: false
       matrix:
         # Pull requests run Linux only; Windows runs the same tests on pushes, nightly runs and the release gate.
-        settings: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"linux","host":"blacksmith-4vcpu-ubuntu-2404"}]' || '[{"name":"linux","host":"blacksmith-4vcpu-ubuntu-2404"},{"name":"windows","host":"blacksmith-4vcpu-windows-2025"}]') }}
+        settings: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"linux","host":"ubuntu-24.04"}]' || '[{"name":"linux","host":"blacksmith-4vcpu-ubuntu-2404"},{"name":"windows","host":"blacksmith-4vcpu-windows-2025"}]') }}
     runs-on: ${{ matrix.settings.host }}
     defaults:
       run:
@@ -112,6 +119,17 @@ jobs:
       - name: Check Effect simplifications
         if: runner.os == 'Linux'
         run: bun run lint:effect-simplifications
+
+      - name: Install ripgrep
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ripgrep
+
+      - name: Install ripgrep
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ripgrep --yes --no-progress
 
       - name: Configure git identity
         run: |

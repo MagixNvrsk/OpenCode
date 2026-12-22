@@ -64,6 +64,7 @@
         "@opencode/plugin": "workspace:*",
         "@opencode/schema": "workspace:*",
         "@opencode/session-ui": "workspace:*",
+        "@opencode/super-tools": "workspace:*",
         "@opencode/ui": "workspace:*",
         "@opencode/util": "workspace:*",
         "@pierre/highlights": "catalog:",
@@ -515,6 +516,17 @@
         "micromark-extension-gfm": "^3.0.0",
       },
     },
+    "packages/super-tools": {
+      "name": "@opencode/super-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode/plugin": "workspace:*",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+      },
+    },
     "packages/plugin": {
       "name": "@opencode/plugin",
       "version": "2.2.7",
@@ -768,6 +780,7 @@
         "@opencode/plugin": "workspace:*",
         "@opencode/schema": "workspace:*",
         "@opencode/simulation": "workspace:*",
+        "@opencode/super-tools": "workspace:*",
         "@opencode/theme": "workspace:*",
         "@opencode/ui": "workspace:*",
         "@opencode/util": "workspace:*",

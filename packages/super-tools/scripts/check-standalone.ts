@@ -190,8 +190,10 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         if (JSON.stringify(plugins).includes('"super-tools"')) break
         await new Promise((resolvePromise) => setTimeout(resolvePromise, 500))
       }
-      if (!JSON.stringify(plugins).includes('"super-tools"')) {
-        throw new Error(`OpenCode 2.6.6 did not activate the Super Tools server plugin: ${JSON.stringify(plugins)}\\nConfig: ${JSON.stringify(activeConfig).slice(0, 5000)}\\n${hostOutput}`)
+      const pluginInfo = (plugins as { data?: Array<{ id?: string; features?: Record<string, boolean> }> }).data
+        ?.find((plugin) => plugin.id === "super-tools")
+      if (!pluginInfo?.features?.server || !pluginInfo.features.tui || !pluginInfo.features.rpc || !pluginInfo.features.gui) {
+        throw new Error(`OpenCode 2.6.6 did not activate every Super Tools package part: ${JSON.stringify(plugins)}\\nConfig: ${JSON.stringify(activeConfig).slice(0, 5000)}\\n${hostOutput}`)
       }
 
       const guiResponse = await request("/api/plugin/gui?id=super-tools&include=files")

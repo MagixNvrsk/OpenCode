@@ -7,7 +7,7 @@ Experimental team orchestration for OpenCode.
 **Compatibility boundary**
 
 - The in-repository development integration remains on the OpenCode 2.2.7 workspace SDK so the existing frozen workspace lockfile stays reproducible.
-- The standalone release candidate is built from `package.standalone.json` and targets OpenCode 2.6.6, `@opencode/plugin@2.6.6`, and GUI contract 1.22.
+- The standalone release candidate is named `opencode-super-tools`, is built from `package.standalone.json`, and targets OpenCode 2.6.6, `@opencode/plugin@2.6.6`, and GUI contract 1.22.
 - The standalone candidate is still private and is not published to npm. Its tarball has been installed and activated in a clean OpenCode 2.6.6 profile in CI; this does not make the current 2.2.7 workspace build a 2.6.6 host build.
 
 The package coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are kept separate from model configuration; each participant can use an explicitly selected model or inherit the initiating session's model.

@@ -46,6 +46,9 @@ jobs:
       - name: Verify npm archive contents
         working-directory: packages/super-tools
         run: bun run check:pack
+      - name: Verify clean standalone install against OpenCode 2.6.6
+        working-directory: packages/super-tools
+        run: bun run check:standalone
       - name: Typecheck GUI Plugins
         working-directory: packages/gui-plugins
         run: bun check --no-script

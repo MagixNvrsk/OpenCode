@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@opencode/super-tools",
+  "version": "0.1.0",
+  "description": "Autonomous multi-agent team orchestration for OpenCode",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MagixNvrsk/OpenCode",
+    "directory": "packages/super-tools"
+  },
+  "homepage": "https://github.com/MagixNvrsk/OpenCode/tree/feature/super-tools/packages/super-tools",
+  "bugs": {
+    "url": "https://github.com/MagixNvrsk/OpenCode/issues"
+  },
+  "keywords": [
+    "opencode",
+    "plugin",
+    "agents",
+    "orchestration",
+    "multi-agent"
+  ],
+  "files": [
+    "src",
+    "gui",
+    "agents",
+    "README.md",
+    "README.ru.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./tui": "./src/tui.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.6"
+  }
+}

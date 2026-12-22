@@ -32,7 +32,8 @@
   "scripts": {
     "typecheck": "bun check --no-script",
     "test": "bun test --only-failures",
-    "check:pack": "bun run scripts/check-pack.ts"
+    "check:pack": "bun run scripts/check-pack.ts",
+    "check:standalone": "bun run scripts/check-standalone.ts"
   },
   "dependencies": {
     "@opencode/plugin": "2.2.7"

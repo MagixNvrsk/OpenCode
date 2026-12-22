@@ -13,7 +13,7 @@ const included = new Set(archive.files.map((file) => file.path))
 const required = [
   "package.json", "README.md", "README.ru.md",
   "src/index.ts", "src/rpc.ts", "src/tui.ts",
-  "gui/plugin.toml", "gui/init.ts", "gui/locales/en.json", "gui/locales/ru.json",
+  "gui/plugin.toml", "gui/init.ts", "gui/tsconfig.json", "gui/locales/en.json", "gui/locales/ru.json",
   "agents/developer/soul.md", "agents/reviewer/soul.md", "agents/coordinator/soul.md",
 ]
 

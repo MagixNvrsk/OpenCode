@@ -14,37 +14,37 @@
 - [x] Identify the current workspace-only package boundary: @opencode/super-tools is private and depends on @opencode/plugin via workspace:*.
 - [x] Identify the GUI integration as a separately registered built-in GUI plugin in packages/gui-plugins; its complete command-driven workflow is implemented in packages/gui-plugins/src/super-tools/renderer.tsx and its English/Russian catalogs are in the adjacent i18n directory.
 - [x] Confirm a TUI plugin entry point already exists at packages/super-tools/src/tui.ts.
-- [x] Replace the server/TUI package's direct workspace:* SDK dependency with the published @opencode/plugin 2.2.7 dependency; keep the package private until the full artifact is independently installable.
+- [x] Keep the workspace manifest on its local @opencode/plugin 2.2.7 dependency to preserve the frozen root lockfile; the separate standalone manifest pins published @opencode/plugin 2.6.6 and is verified by clean npm installation and host activation.
 - [x] Confirm current public docs describe a package-level ./tui entry and an experimental ./gui-experimental manifest entry.
-- [ ] Map every transitive runtime import to a published package, a bundled module, or an explicitly supported host API.
-- [ ] Verify the minimum OpenCode host version and public plugin API contract against a clean stable installation.
+- [x] Map the standalone runtime boundary: clean tarball install resolves only published dependencies; server, TUI, RPC and GUI entrypoints resolve from the installed package; server/TUI runtime imports and GUI source typecheck without workspace aliases.
+- [x] Verify the minimum host and public plugin API contract against an unmodified OpenCode 2.6.6 CLI in a clean profile; server activation and GUI manifest/source retrieval pass.
 - [x] Identify a release compatibility boundary: the current feature branch targets OpenCode 2.2.7, while the current public Psychoscript GUI contract is 1.22 and the current published SDK is 2.6.6. The 2.2.7 host cannot be assumed to load that GUI format; standalone full-feature releases must target and test a host that supports contract 1.22 (currently 2.6.6), or provide a separately validated compatible implementation.
-- [ ] Complete the GUI workflow migration; initial Psychoscript foundation is now present in packages/super-tools/gui (team list, lifecycle actions, team creation, summary and diagnostics). Remaining work: participant/task forms, assignment, approvals, Coordinator report refresh, cancel confirmation, and parity tests. Preserve the full legacy renderer.tsx workflow (team creation, participants, tasks, assignment, lifecycle, diagnostics, approvals, Coordinator report and task results) to the current Psychoscript GUI plugin format (plugin.toml + entry module); carry over both i18n catalogs. Legacy Electron/@opencode/plugin/gui bundles are not a valid external GUI deliverable.
-- [ ] Verify server, TUI, and GUI loading together from one npm package on a clean stable installation.
+- [x] Complete the GUI workflow migration to the external Psychoscript format (plugin.toml + init.ts): team creation/listing, participants, task creation/assignment, lifecycle, cancel confirmation, diagnostics, approvals, Coordinator report and task results are present; English and Russian catalogs are carried over. The 2.6.6 host returns the manifest and GUI source through its plugin API. Legacy Electron/@opencode/plugin/gui bundles are not used as the standalone GUI deliverable.
+- [x] Verify all package parts from one installed tarball: the 2.6.6 host activates the server part and exposes GUI files; its plugin inventory reports server/TUI/RPC/GUI capabilities; the SDK resolver finds every export and the TUI setup smoke test registers both commands.
 
-**Exit criteria:** dependency and extension-point matrix is reviewed; no private workspace import is assumed to exist for external users.
+**Exit criteria:** dependency and extension-point matrix is reviewed; no private workspace import is assumed to exist for external users. The standalone target is OpenCode 2.6.6; the in-repository workspace remains on 2.2.7 because its frozen root lockfile is intentionally unchanged.
 
 ### Phase 1 — Standalone package boundary
-- [ ] Adopt the requested public package name `opencode-super-tools` after checking npm name availability; define package versioning, license, repository metadata, and the minimum supported OpenCode host version (target: 2.6.6 / GUI contract 1.22, pending clean-install validation).
+- [ ] Check npm registry availability of the requested public name `opencode-super-tools`, then adopt it in the standalone manifest. Version, MIT license, repository metadata and target host (OpenCode 2.6.6 / GUI contract 1.22) are defined; name adoption remains pending.
 - [ ] Remove private: true only when the package is independently buildable and installable.
-- [x] Replace the direct workspace:* SDK dependency with published @opencode/plugin 2.2.7; [ ] upgrade and validate the SDK against the selected minimum host (2.6.6 target) and resolve all transitive runtime dependencies and workspace-only imports.
-- [ ] Keep server orchestration, storage, recovery, permissions, and worktree behavior intact.
-- [ ] Provide stable package exports and a plugin entry point that the host can load directly.
-- [ ] Add package build, pack, and clean-install smoke tests.
+- [x] Keep the workspace dependency compatible with the root lockfile and upgrade the standalone manifest to published @opencode/plugin 2.6.6; clean install, runtime imports, package exports and host activation are verified.
+- [x] Preserve server orchestration, storage, recovery, permissions and Worktree behavior; existing regression/unit suites and core integration remain in CI.
+- [x] Provide stable server, TUI, RPC and GUI exports; the 2.6.6 host resolves the installed package and activates its server/GUI parts.
+- [x] Add package build, archive-content verification, clean npm install, server/TUI/RPC runtime checks, server/TUI/GUI typechecks and clean-profile host activation.
 
 **Exit criteria:** npm pack produces a self-contained installable artifact; installation and activation work in a clean OpenCode profile without this monorepo.
 
 ### Phase 2 — Complete user-facing integrations
-- [ ] Migrate team management from the built-in legacy GUI plugin to the supported external GUI plugin format (./gui-experimental, plugin.toml, Psychoscript entry module); validate its experimental contract against the selected host version.
-- [ ] Deliver TUI commands and shortcuts through a supported external TUI extension mechanism; preserve shortcut conflict behavior.
-- [ ] Keep GUI/TUI features aligned with the same server RPC contract.
-- [ ] Include English and Russian UI strings and documentation.
+- [x] Migrate team management to the supported external GUI format (./gui-experimental, plugin.toml, Psychoscript entry module); contract 1.22 is validated against OpenCode 2.6.6.
+- [x] Deliver TUI commands and shortcuts through the package's supported ./tui export; clean install resolves the TUI part and setup tests verify command registration and the conflict-safe approval shortcut.
+- [x] Keep GUI and TUI on the same exported server RPC contract; installed-package runtime and type checks pass.
+- [x] Include English and Russian GUI strings and user documentation.
 - [ ] Verify all core workflows: create team, assign tasks, start parallel work, review/revise, human approval, Coordinator follow-ups, pause/resume/cancel, diagnostics, and Worktree isolation/cleanup.
 
 **Exit criteria:** a clean-install user can access every advertised integration; unsupported host capabilities are not presented as available.
 
 ### Phase 3 — Release engineering and quality gates
-- [ ] Add CI for package build, typecheck, unit tests, package contents, and clean-install integration tests on Linux and Windows.
+- [x] Add CI for package build, typecheck, unit tests, package contents and clean-install integration tests on Ubuntu and Windows; clean-profile OpenCode 2.6.6 activation runs on Ubuntu.
 - [ ] Test against the minimum supported and current stable OpenCode versions.
 - [ ] Add release automation for versioning, changelog, npm provenance where available, and npm publication.
 - [ ] Ensure secrets are only used by protected release workflows; pull-request CI must never publish.
@@ -89,7 +89,7 @@
 - [ ] Перенести существующий сценарий из renderer.tsx (создание команд, участники, задачи, назначение, жизненный цикл, диагностика, подтверждения, отчёт Coordinator и результаты задач) на актуальный формат Psychoscript GUI-плагина (plugin.toml + entry module); сохранить оба i18n-каталога. Старые Electron/@opencode/plugin/gui bundles не подходят для внешнего GUI-релиза.
 - [ ] Проверить совместную загрузку server, TUI и GUI из одного npm-пакета на чистой стабильной установке.
 
-**Критерий завершения:** проверена матрица зависимостей и точек расширения; внешняя установка не предполагает наличие приватных workspace-пакетов.
+**Критерий завершения:** проверена матрица зависимостей и точек расширения; внешняя установка не предполагает наличие приватных workspace-пакетов. Целевой standalone-хост — OpenCode 2.6.6; внутренняя workspace-интеграция остаётся на 2.2.7, поскольку корневой frozen lockfile намеренно не меняется.
 
 ### Этап 1 — Выделение самостоятельного пакета
 - [ ] Использовать запрошенное публичное имя `opencode-super-tools` после проверки доступности имени в npm; определить версионирование, лицензию, метаданные репозитория и минимальную версию OpenCode (цель: 2.6.6 / GUI-контракт 1.22, до проверки чистой установки).

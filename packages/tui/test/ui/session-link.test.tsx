@@ -101,7 +101,11 @@ test.each(["top-level", "coalesced"] as const)("session links in %s markdown", a
     await Promise.all([...fetched.values()].map((request) => request.promise))
     // The client marks the session missing once it has read the 404.
     await app.waitFor(() => data.session.missing(missing))
-    await waitForHighlightedFrame(app, () => linked().length > 0)
+    // Wait for every Markdown block to paint, not only the first highlighted session link.
+    // The tree-sitter worker may finish the first paragraph before the following list/code blocks.
+    await waitForHighlightedFrame(app, (frame) =>
+      linked().length > 0 && [current, archived.id, unknown, missing, known.id].every((plain) => frame.includes(plain)),
+    )
     const frame = app.captureCharFrame()
     // The long title wraps; the current, archived, missing and still-loading sessions stay IDs.
     expect(linked()).toBe("@Fix the flaky reconnect test on Windows")

@@ -108,7 +108,7 @@ opencode plugin remove opencode-super-tools@<VERSION>
 
 - Базовая версия OpenCode: **2.2.7**, ветка-основа `anthropic-cache-hints`.
 - Среда выполнения: Bun / TypeScript.
-- Целевые ОС: Windows, macOS и Linux. CI уже проверяет чистую установку пакета и типы на Ubuntu 24.04 и Windows Server 2025; проверка macOS 15 добавлена и ожидает первого успешного запуска. Живая активация хоста пока проверяется на Ubuntu. tmux и POSIX shell не являются зависимостями.
+- Целевые ОС: Windows, macOS и Linux. CI проверяет чистую установку пакета, runtime exports и типы на Ubuntu 24.04, Windows Server 2025 и macOS 15; активация server/GUI OpenCode 2.6.6 в чистом профиле проверяется на Ubuntu и Windows. Интерактивный запуск/reconciliation TUI использует Linux pseudo-terminal и проверяется на Ubuntu; в Windows дополнительно проверяются загрузка TUI-модуля и регистрация команд. tmux и POSIX shell не являются зависимостями.
 
 ## Ограничения
 

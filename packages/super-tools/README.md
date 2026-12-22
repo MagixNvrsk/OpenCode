@@ -144,7 +144,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 - OpenCode version: **2.2.7**, based on `anthropic-cache-hints`.
 - Runtime: Bun / TypeScript.
-- Target operating systems: Windows, macOS, and Linux. CI currently validates clean package installation/typechecks on Ubuntu 24.04 and Windows Server 2025; macOS 15 coverage has been added and is pending its first green run. Live host activation is currently tested on Ubuntu. tmux and POSIX shells are not runtime dependencies.
+- Target operating systems: Windows, macOS, and Linux. CI validates clean package installation, runtime exports and typechecks on Ubuntu 24.04, Windows Server 2025 and macOS 15; clean-profile OpenCode 2.6.6 server/GUI activation is tested on Ubuntu and Windows. Interactive TUI startup/reconciliation uses a Linux pseudo-terminal and is tested on Ubuntu; Windows also verifies TUI module loading and command registration. tmux and POSIX shells are not runtime dependencies.
 
 ## Design principles
 

@@ -35,26 +35,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-
       - name: Setup Bun and workspace dependencies
         uses: ./.github/actions/setup-bun
-
       - name: Test Super Tools
         working-directory: packages/super-tools
         run: bun run test
-
       - name: Typecheck Super Tools
         working-directory: packages/super-tools
         run: bun run typecheck
-
+      - name: Verify npm archive contents
+        working-directory: packages/super-tools
+        run: bun run check:pack
       - name: Typecheck GUI Plugins
         working-directory: packages/gui-plugins
         run: bun check --no-script
-
       - name: Typecheck TUI
         working-directory: packages/tui
         run: bun check --no-script
-
       - name: Test changed core skill integration
         working-directory: packages/core
         run: bun test test/config/skill.test.ts

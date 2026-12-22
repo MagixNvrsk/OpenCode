@@ -15,7 +15,7 @@ The package coordinates independent AI participants through separate OpenCode se
 
 ## Standalone installation (after public release)
 
-The standalone package is not published yet. After an approved release, install the exact version on OpenCode 2.6.6 or newer:
+The standalone package is not published yet. After an approved release, install the exact version on the currently validated OpenCode 2.6.6 host:
 
 ```bash
 opencode plugin add opencode-super-tools@<VERSION>

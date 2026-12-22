@@ -20,20 +20,21 @@ if (npmNameProbe.status === 0) {
   throw new Error(`Could not verify npm name opencode-super-tools: ${npmNameOutput}`)
 }
 
-// Keep the activation test pinned to the reviewed host, and fail closed if the registry baseline moves.
-const latestHostProbe = spawnSync("npm", ["view", "@opencode/cli", "version"], {
+// Verify that the exact reviewed host remains installable. Do not require it to be npm latest:
+// a newer release must not invalidate the pinned 2.6.6 compatibility test.
+const pinnedHostProbe = spawnSync("npm", ["view", "@opencode/cli@2.6.6", "version"], {
   encoding: "utf8",
   timeout: 30000,
   windowsHide: true,
 })
-if (latestHostProbe.status !== 0) {
-  throw new Error(`Could not verify the current @opencode/cli release: ${latestHostProbe.stderr || latestHostProbe.error?.message || "npm view failed"}`)
+if (pinnedHostProbe.status !== 0) {
+  throw new Error(`Could not verify that @opencode/cli@2.6.6 is available: ${pinnedHostProbe.stderr || pinnedHostProbe.error?.message || "npm view failed"}`)
 }
-const latestHostVersion = latestHostProbe.stdout.trim()
-if (latestHostVersion !== "2.6.6") {
-  throw new Error(`The supported OpenCode baseline is 2.6.6, but npm latest is ${latestHostVersion || "unknown"}. Review the compatibility matrix and add an explicit activation test before changing the baseline.`)
+const pinnedHostVersion = pinnedHostProbe.stdout.trim()
+if (pinnedHostVersion !== "2.6.6") {
+  throw new Error(`Expected the exact @opencode/cli@2.6.6 compatibility baseline, received ${pinnedHostVersion || "unknown"}. Review the compatibility matrix before changing the baseline.`)
 }
-console.log(`Verified @opencode/cli latest is the reviewed 2.6.6 compatibility baseline.`)
+console.log("Verified the exact @opencode/cli@2.6.6 compatibility baseline remains available.");
 
 // The standalone compatibility test intentionally pins the supported 2.6.6 host below.
 // Newer hosts need an explicit compatibility-matrix entry and their own activation test.

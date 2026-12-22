@@ -240,7 +240,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         if (tuiClient.exitCode !== null) break
         await new Promise((resolvePromise) => setTimeout(resolvePromise, 250))
       }
-      tuiClient.stdin.write("\\x03")
+      tuiClient.stdin.write("\x03")
       await new Promise<void>((resolvePromise) => {
         if (tuiClient.exitCode !== null) return resolvePromise()
         tuiClient.once("exit", () => resolvePromise())

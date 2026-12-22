@@ -25,7 +25,7 @@
 **Exit criteria:** dependency and extension-point matrix is reviewed; no private workspace import is assumed to exist for external users. The standalone target is OpenCode 2.6.6; the in-repository workspace remains on 2.2.7 because its frozen root lockfile is intentionally unchanged.
 
 ### Phase 1 — Standalone package boundary
-- [ ] Check npm registry availability of the requested public name `opencode-super-tools`, then adopt it in the standalone manifest. Version, MIT license, repository metadata and target host (OpenCode 2.6.6 / GUI contract 1.22) are defined; name adoption remains pending.
+- [x] Preliminary npm registry lookup returned E404/no public package record for the requested name `opencode-super-tools`; the standalone manifest now adopts it. CI repeats the check and fails if a public package record appears. Recheck immediately before any publication.
 - [ ] Remove private: true only when the package is independently buildable and installable.
 - [x] Keep the workspace dependency compatible with the root lockfile and upgrade the standalone manifest to published @opencode/plugin 2.6.6; clean install, runtime imports, package exports and host activation are verified.
 - [x] Preserve server orchestration, storage, recovery, permissions and Worktree behavior; existing regression/unit suites and core integration remain in CI.
@@ -92,7 +92,7 @@
 **Критерий завершения:** проверена матрица зависимостей и точек расширения; внешняя установка не предполагает наличие приватных workspace-пакетов. Целевой standalone-хост — OpenCode 2.6.6; внутренняя workspace-интеграция остаётся на 2.2.7, поскольку корневой frozen lockfile намеренно не меняется.
 
 ### Этап 1 — Выделение самостоятельного пакета
-- [ ] Проверить доступность запрошенного имени `opencode-super-tools` в npm registry и затем принять его в standalone-манифесте. Версия, лицензия MIT, метаданные репозитория и целевой хост (OpenCode 2.6.6 / GUI-контракт 1.22) уже заданы; выбор имени ещё ожидает проверки.
+- [x] Предварительный запрос к npm registry вернул E404/не обнаружил публичную запись для `opencode-super-tools`; имя уже принято в standalone-манифесте. CI повторяет проверку и падает, если публичная запись появится. Перед любой публикацией проверку нужно повторить.
 - [ ] Убирать private: true только после того, как пакет собирается и устанавливается независимо.
 - [x] Workspace-зависимость сохранена совместимой с корневым lockfile, а standalone-манифест обновлён до опубликованного @opencode/plugin 2.6.6; чистая установка, runtime-импорты, package exports и активация в хосте проверены.
 - [x] Сохранены серверная оркестрация, хранение состояния, восстановление, ограничения прав и Worktree; существующие regression/unit suites и core integration остаются в CI.

@@ -2,14 +2,20 @@
 
 [English](README.md) | [Русский](README.ru.md) | [Standalone release roadmap](ROADMAP.md)
 
-Experimental team orchestration for OpenCode 2.2.7.
+Experimental team orchestration for OpenCode.
+
+**Compatibility boundary**
+
+- The in-repository development integration remains on the OpenCode 2.2.7 workspace SDK so the existing frozen workspace lockfile stays reproducible.
+- The standalone release candidate is built from `package.standalone.json` and targets OpenCode 2.6.6, `@opencode/plugin@2.6.6`, and GUI contract 1.22.
+- The standalone candidate is still private and is not published to npm. Its tarball has been installed and activated in a clean OpenCode 2.6.6 profile in CI; this does not make the current 2.2.7 workspace build a 2.6.6 host build.
 
 The package coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are kept separate from model configuration; each participant can use an explicitly selected model or inherit the initiating session's model.
 
 
 ## Quick start
 
-This package is part of the OpenCode source workspace; it is not currently published as a standalone installable npm plugin. Use an OpenCode build that includes this feature branch and has both the server plugin and GUI plugin registered.
+This repository currently contains two deliberately separate manifests: the workspace manifest for development against the 2.2.7 source tree, and the standalone candidate manifest for the 2.6.6 host. The standalone candidate is not published; the workspace quick start below applies to an OpenCode build that includes this feature branch and registers the server and GUI integrations.
 
 ### Desktop GUI
 

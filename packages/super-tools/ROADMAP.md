@@ -44,7 +44,7 @@
 **Exit criteria:** a clean-install user can access every advertised integration; unsupported host capabilities are not presented as available.
 
 ### Phase 3 — Release engineering and quality gates
-- [x] Add CI for package build, typecheck, unit tests, package contents and clean-install integration tests on Ubuntu, Windows and macOS; full clean-profile OpenCode 2.6.6 activation and interactive TUI reconciliation run on Ubuntu.
+- [x] Add CI for package build, typecheck, unit tests, package contents and clean-install integration tests on Ubuntu, Windows and macOS; clean-profile OpenCode 2.6.6 server/GUI activation runs on Ubuntu and Windows, while interactive TUI reconciliation runs on Ubuntu.
 - [x] Test against the minimum supported and current stable OpenCode versions: both currently resolve to 2.6.6; CI asserts npm latest remains 2.6.6 and tests clean-profile activation on that host. If latest moves, CI fails closed until the compatibility matrix is updated.
 - [x] Add manual-only release automation: `release:prepare` updates the standalone version and dated changelog; the release workflow builds and uploads a reproducible tarball, and a separate explicitly requested publish job uses npm Trusted Publishing with provenance. Publication remains blocked while `private: true`.
 - [x] Keep pull-request CI read-only and non-publishing. The release workflow has no npm token; publication requires `publish=true`, a matching version tag, `private: false`, and the `npm-release` protected environment plus npm Trusted Publishing configuration.
@@ -58,7 +58,7 @@
 - [x] Document the future public package add/list/check/disable/remove commands in both READMEs; execution is intentionally deferred until publication is authorized.
 - [ ] Collect compatibility feedback and fix critical issues before stable.
 - [ ] Publish stable 1.0.0 only after complete-feature acceptance and clean-install verification.
-- [x] Add `COMPATIBILITY.md` with tested host/SDK/GUI/OS boundaries and `TROUBLESHOOTING.md` in English and Russian; CI now covers clean package installation and typechecks on Ubuntu, Windows and macOS, while full interactive host activation remains Linux-only. Post-publication install checks remain open until a beta is authorized and available.
+- [x] Add `COMPATIBILITY.md` with tested host/SDK/GUI/OS boundaries and `TROUBLESHOOTING.md` in English and Russian; CI covers clean package installation and typechecks on Ubuntu, Windows and macOS, clean-profile server/GUI activation on Ubuntu and Windows, and interactive TUI reconciliation on Linux only. Post-publication install checks remain open until a beta is authorized and available.
 
 **Exit criteria:** public stable release with tested install, upgrade, disable, and uninstall paths.
 
@@ -112,7 +112,7 @@
 **Критерий завершения:** пользователь чистой установки получает доступ ко всем заявленным интеграциям; неподдерживаемые возможности не выдаются за работающие.
 
 ### Этап 3 — Выпуск и контроль качества
-- [x] Добавлен CI для сборки пакета, typecheck, unit-тестов, состава npm-архива и интеграционных тестов чистой установки на Ubuntu, Windows и macOS; полная активация OpenCode 2.6.6 в чистом профиле и интерактивная проверка TUI выполняются на Ubuntu.
+- [x] Добавлен CI для сборки пакета, typecheck, unit-тестов, состава npm-архива и интеграционных тестов чистой установки на Ubuntu, Windows и macOS; активация server/GUI OpenCode 2.6.6 в чистом профиле выполняется на Ubuntu и Windows, а интерактивная проверка TUI — только на Ubuntu.
 - [x] Минимальная поддерживаемая и текущая стабильная версии сейчас обе 2.6.6; CI проверяет npm latest и активацию в чистом профиле. При изменении latest CI блокирует проверку до обновления матрицы совместимости.
 - [x] Добавлена ручная автоматизация релиза: `release:prepare` обновляет версию standalone-пакета и датированный changelog; workflow собирает воспроизводимый tarball, а отдельная явно запрошенная публикация использует npm Trusted Publishing с provenance. Публикация остаётся заблокированной, пока `private: true`.
 - [x] CI pull request работает без прав публикации. Release workflow не использует npm token; публикация требует `publish=true`, совпадающий version tag, `private: false`, защищённое GitHub environment `npm-release` и настроенный npm Trusted Publishing.
@@ -126,7 +126,7 @@
 - [x] Добавить в оба README инструкции будущей установки, просмотра, проверки обновлений, отключения и удаления пакета; выполнить их можно будет только после разрешённой публикации.
 - [ ] Собрать отзывы о совместимости и устранить критические проблемы до stable.
 - [ ] Выпускать 1.0.0 только после приёмки полного набора функций и проверки чистой установки.
-- [x] Добавить `COMPATIBILITY.md` с проверенными границами хоста/SDK/GUI/ОС и `TROUBLESHOOTING.md` на русском и английском; CI теперь проверяет чистую установку пакета и typecheck на Ubuntu, Windows и macOS, а полная интерактивная активация хоста остаётся только на Linux. Проверки публичной установки остаются открытыми до разрешённой и доступной beta.
+- [x] Добавить `COMPATIBILITY.md` с проверенными границами хоста/SDK/GUI/ОС и `TROUBLESHOOTING.md` на русском и английском; CI проверяет чистую установку пакета и typecheck на Ubuntu, Windows и macOS, активацию server/GUI в чистом профиле на Ubuntu и Windows, а интерактивную проверку TUI — только на Linux. Проверки публичной установки остаются открытыми до разрешённой и доступной beta.
 
 **Критерии завершения:** публичный стабильный релиз с проверенными сценариями установки, обновления, отключения и удаления.
 

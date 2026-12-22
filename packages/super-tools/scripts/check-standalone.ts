@@ -20,9 +20,23 @@ if (npmNameProbe.status === 0) {
   throw new Error(`Could not verify npm name opencode-super-tools: ${npmNameOutput}`)
 }
 
+// Keep the activation test pinned to the reviewed host, and fail closed if the registry baseline moves.
+const latestHostProbe = spawnSync("npm", ["view", "@opencode/cli", "version"], {
+  encoding: "utf8",
+  timeout: 30000,
+  windowsHide: true,
+})
+if (latestHostProbe.status !== 0) {
+  throw new Error(`Could not verify the current @opencode/cli release: ${latestHostProbe.stderr || latestHostProbe.error?.message || "npm view failed"}`)
+}
+const latestHostVersion = latestHostProbe.stdout.trim()
+if (latestHostVersion !== "2.6.6") {
+  throw new Error(`The supported OpenCode baseline is 2.6.6, but npm latest is ${latestHostVersion || "unknown"}. Review the compatibility matrix and add an explicit activation test before changing the baseline.`)
+}
+console.log(`Verified @opencode/cli latest is the reviewed 2.6.6 compatibility baseline.`)
+
 // The standalone compatibility test intentionally pins the supported 2.6.6 host below.
-// Do not gate this baseline test on the moving npm "latest" tag; newer hosts need
-// an explicit compatibility-matrix entry and their own activation test.
+// Newer hosts need an explicit compatibility-matrix entry and their own activation test.
 
 const temp = await mkdtemp(join(tmpdir(), "opencode-super-tools-"))
 const stage = join(temp, "package")

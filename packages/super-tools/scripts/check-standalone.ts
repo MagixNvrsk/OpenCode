@@ -41,7 +41,7 @@ try {
     type: "module",
   }, null, 2) + "\n")
 
-  run("npm", ["install", "--no-audit", "--no-fund", tarball], consumer)
+  run("npm", ["install", "--no-audit", "--no-fund", tarball, "@opentui/core@0.8.4", "@opentui/solid@0.8.4", "solid-js@1.9.17"], consumer)
   run("npm", ["install", "--no-audit", "--no-fund", "--save-dev", "typescript@6.0.2", "@tsconfig/bun@1.0.9", "@types/bun@1.4.3"], consumer)
 
   await writeFile(join(consumer, "smoke.mjs"), `import server from "@opencode/super-tools"

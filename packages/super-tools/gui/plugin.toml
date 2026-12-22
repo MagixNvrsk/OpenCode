@@ -1,0 +1,8 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "super-tools"
+name = "Super Tools"
+version = "0.1.0"
+contract = "1.22"
+entry = "init.ts"
+description = "Manage autonomous Developer, Reviewer and Coordinator teams"
+capabilities = ["server-rpc"]

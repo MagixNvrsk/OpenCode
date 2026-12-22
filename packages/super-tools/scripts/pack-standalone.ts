@@ -13,7 +13,7 @@ const manifest = JSON.parse(await readFile(join(root, "package.standalone.json")
 }
 
 if (manifest.name !== "opencode-super-tools") throw new Error(`Unexpected standalone package name: ${manifest.name}`)
-if (!/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
   throw new Error(`Standalone package version is not valid semver: ${manifest.version}`)
 }
 if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {

@@ -22,7 +22,7 @@ type Team = {
   finalReport?: string
 }
 type Choice = { value: string; title: string; description?: string }
-type RpcResult<T> = { ok: true; json: T } | { ok: false; error?: string }
+type RpcResult<T> = { ok: true; json: T | string } | { ok: false; error?: string }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -51,6 +51,16 @@ export default plugin.defineWindow((ctx) => {
   async function rpc<T>(method: string, input: Record<string, unknown> = {}): Promise<T> {
     const result = await Server.RpcAsync("super-tools", method, input) as RpcResult<T>
     if (!result.ok) throw new Error(result.error || "Super Tools RPC failed")
+
+    // Desktop's RpcAsync transports the successful payload as JSON text. Decode it
+    // here so every GUI method receives the same object shape as the server handler.
+    if (typeof result.json === "string") {
+      try {
+        return JSON.parse(result.json) as T
+      } catch (cause) {
+        throw new Error(`Super Tools RPC ${method} returned invalid JSON: ${failure(cause)}`)
+      }
+    }
     return result.json
   }
 

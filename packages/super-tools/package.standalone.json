@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "opencode-super-tools",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.0",
   "description": "Autonomous multi-agent team orchestration for OpenCode",
   "type": "module",
   "private": false,
@@ -11,7 +11,7 @@
     "url": "https://github.com/MagixNvrsk/OpenCode",
     "directory": "packages/super-tools"
   },
-  "homepage": "https://github.com/MagixNvrsk/OpenCode/tree/feature/super-tools/packages/super-tools",
+  "homepage": "https://github.com/MagixNvrsk/OpenCode/tree/anthropic-cache-hints/packages/super-tools",
   "bugs": {
     "url": "https://github.com/MagixNvrsk/OpenCode/issues"
   },

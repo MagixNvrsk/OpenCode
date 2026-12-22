@@ -281,19 +281,34 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       }
       console.log(`OpenCode 2.6.6 clean-profile activation passed on ${process.platform}: server and GUI package parts are active.`)
     } finally {
+      const hasExited = () => host.exitCode !== null || host.signalCode !== null
+      let windowsKillError = ""
       if (process.platform === "win32" && host.pid) {
-        spawnSync("taskkill", ["/pid", String(host.pid), "/T", "/F"], { encoding: "utf8", windowsHide: true })
-      } else {
+        if (!hasExited()) {
+          const killed = spawnSync("taskkill", ["/pid", String(host.pid), "/T", "/F"], { encoding: "utf8", windowsHide: true })
+          if (killed.status !== 0) {
+            windowsKillError = [killed.stdout, killed.stderr].filter(Boolean).join("\\n")
+          }
+        }
+      } else if (!hasExited()) {
         host.kill("SIGTERM")
       }
-      await new Promise<void>((resolvePromise) => {
-        if (host.exitCode !== null) return resolvePromise()
-        host.once("exit", () => resolvePromise())
-        setTimeout(() => {
-          if (process.platform !== "win32") host.kill("SIGKILL")
-          resolvePromise()
-        }, 5000)
-      })
+      if (!hasExited()) {
+        await new Promise<void>((resolvePromise, reject) => {
+          const timeout = setTimeout(() => {
+            if (hasExited()) return resolvePromise()
+            reject(new Error([
+              `OpenCode server process did not exit after cleanup within 5 seconds (pid ${host.pid ?? "unknown"}).`,
+              windowsKillError,
+              hostOutput,
+            ].filter(Boolean).join("\\n")))
+          }, 5000)
+          host.once("exit", () => {
+            clearTimeout(timeout)
+            resolvePromise()
+          })
+        })
+      }
     }
   }
 

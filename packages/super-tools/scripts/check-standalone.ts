@@ -141,7 +141,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
   if (process.platform === "linux" || process.platform === "win32") {
     run("npm", ["install", "--no-audit", "--no-fund", "--no-save", "@opencode/cli@2.6.6"], consumer)
     const opencode = process.platform === "win32"
-      ? join(consumer, "node_modules", "@opencode", "cli-windows-x64", "bin", "opencode.exe")
+      ? join(consumer, "node_modules", "@opencode", `cli-windows-${process.arch}`, "bin", "opencode.exe")
       : join(consumer, "node_modules", "@opencode", "cli", "bin", "opencode.cjs")
     const version = process.platform === "win32"
       ? run(opencode, ["--version"], consumer).trim()
@@ -173,8 +173,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         ? ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)]
         : [opencode, "--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)],
       {
-      cwd: consumer,
-      env: {
+        cwd: consumer,
+        env: {
         ...process.env,
         HOME: home,
         USERPROFILE: home,
@@ -187,7 +187,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         OPENCODE_PASSWORD: password,
         OPENCODE_LOG_LEVEL: "DEBUG",
       },
-      stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["ignore", "pipe", "pipe"],
       },
     )
     let hostOutput = ""

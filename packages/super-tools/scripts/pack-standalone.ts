@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
-import { chmod, copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { mkdtemp } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 
@@ -15,7 +14,7 @@ const manifest = JSON.parse(await readFile(join(root, "package.standalone.json")
 }
 
 if (manifest.name !== "opencode-super-tools") throw new Error(`Unexpected standalone package name: ${manifest.name}`)
-if (!/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) {
   throw new Error(`Standalone package version is not valid semver: ${manifest.version}`)
 }
 if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {

@@ -20,6 +20,8 @@
 
 Run the **Super Tools Release** workflow manually with `publish=false`. It repeats the standalone checks and uploads the exact tarball as a workflow artifact. This path has no publication permission and does not require npm credentials.
 
+GitHub only makes a `workflow_dispatch` workflow available after its workflow file exists on the repository's default branch. If this file is present only on a feature branch, the manual workflow will not appear in the Actions UI and cannot be dispatched yet. Do not change the default branch or merge a feature PR solely to expose the dry-run workflow. Until it is available, run the five verification/packing commands from **Prepare a candidate** locally (or in an already-approved CI environment) and retain the generated tarball and `SHA256SUMS` together. This limitation does not authorize publication.
+
 ## Publication gates
 
 Actual publication is a separate manual action and requires all of the following:

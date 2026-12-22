@@ -1,5 +1,4 @@
 import plugin from "@opencode/plugin"
-import ui from "@opencode/ui"
 
 type Team = {
   id: string
@@ -90,13 +89,35 @@ export default plugin.defineWindow((ctx) => {
       } else if (selected === "report") {
         await Dialog.AlertAsync({ title: I18n.T("coordinatorReport"), body: team.finalReport ?? I18n.T("noCoordinatorReport") })
       } else if (selected === "summary") {
-        Dialog.Open({ title: team.name, content: ui.markdown("**" + label(team.status) + "**\n\n" + tasks.join("\n\n"), { selectable: true }) })
+        await Dialog.AlertAsync({ title: team.name, body: label(team.status) + "\n\n" + tasks.join("\n\n") })
       }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
       changed.Fire()
     }
   }
+
+
+  async function createTeam() {
+    const Dialog = ctx.GetService("Dialog")
+    const name = await Dialog.PromptAsync({ title: I18n.T("createTeam"), body: I18n.T("teamNamePlaceholder"), placeholder: I18n.T("teamNamePlaceholder") })
+    if (!name?.trim()) return
+    try {
+      await rpc("team.create", { name: name.trim() })
+      refresh()
+      await Dialog.AlertAsync({ title: I18n.T("created"), body: I18n.T("createdDescription", { name: name.trim() }) })
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+      changed.Fire()
+      await Dialog.AlertAsync({ title: I18n.T("failed"), body: error })
+    }
+  }
+
+  ctx.AddCommand({
+    id: "create-team",
+    title: I18n.T("createTeam"),
+    run: () => void createTeam(),
+  })
 
   ctx.AddCommand({
     id: "manage",

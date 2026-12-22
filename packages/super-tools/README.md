@@ -13,6 +13,24 @@ Experimental team orchestration for OpenCode.
 The package coordinates independent AI participants through separate OpenCode sessions. Participant role instructions are kept separate from model configuration; each participant can use an explicitly selected model or inherit the initiating session's model.
 
 
+## Standalone installation (after public release)
+
+The standalone package is not published yet. After an approved release, install the exact version on OpenCode 2.6.6 or newer:
+
+```bash
+opencode plugin add opencode-super-tools@<VERSION>
+opencode plugin list
+opencode plugin check
+```
+
+To disable the whole plugin, add `"-super-tools"` to the applicable OpenCode `plugins` array. To remove the package from the global plugin configuration, run:
+
+```bash
+opencode plugin remove opencode-super-tools@<VERSION>
+```
+
+These commands are intentionally documented for the future public release; they do not work against npm today because publication is disabled.
+
 ## Quick start
 
 This repository currently contains two deliberately separate manifests: the workspace manifest for development against the 2.2.7 source tree, and the standalone candidate manifest for the 2.6.6 host. The standalone candidate is not published; the workspace quick start below applies to an OpenCode build that includes this feature branch and registers the server and GUI integrations.

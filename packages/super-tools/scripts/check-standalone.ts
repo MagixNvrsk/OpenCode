@@ -187,6 +187,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       },
     )
     let hostOutput = ""
+    let hostSpawnError: Error | undefined
+    host.on("error", (error) => { hostSpawnError = error })
     host.stdout.on("data", (chunk) => { hostOutput += String(chunk) })
     host.stderr.on("data", (chunk) => { hostOutput += String(chunk) })
 
@@ -199,6 +201,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       let ready = false
       const deadline = Date.now() + 60000
       while (Date.now() < deadline) {
+        if (hostSpawnError) throw new Error(`Could not start OpenCode 2.6.6: ${hostSpawnError.message}.\\n${hostOutput}`)
         if (host.exitCode !== null) throw new Error(`OpenCode exited before becoming ready (code ${host.exitCode}).\n${hostOutput}`)
         try {
           const response = await request("/api/info")
@@ -277,7 +280,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
       }
       console.log(`OpenCode 2.6.6 clean-profile activation passed on ${process.platform}: server and GUI package parts are active.`)
     } finally {
-      const hasExited = () => host.exitCode !== null || host.signalCode !== null
+      const hasExited = () => hostSpawnError !== undefined || host.exitCode !== null || host.signalCode !== null
       let windowsKillError = ""
       if (process.platform === "win32" && host.pid) {
         if (!hasExited()) {

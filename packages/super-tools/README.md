@@ -144,7 +144,7 @@ The Coordinator stage starts automatically after all tasks are approved. Its fin
 
 - OpenCode version: **2.2.7**, based on `anthropic-cache-hints`.
 - Runtime: Bun / TypeScript.
-- Target operating systems: Windows, macOS, and Linux. Windows is a first-class target; tmux and POSIX shells are not runtime dependencies.
+- Target operating systems: Windows, macOS, and Linux. CI currently validates clean package installation/typechecks on Ubuntu 24.04 and Windows Server 2025; macOS 15 coverage has been added and is pending its first green run. Live host activation is currently tested on Ubuntu. tmux and POSIX shells are not runtime dependencies.
 
 ## Design principles
 

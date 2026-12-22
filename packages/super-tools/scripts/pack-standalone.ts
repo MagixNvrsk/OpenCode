@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { chmod, copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { mkdtemp } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 
@@ -26,7 +27,7 @@ if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {
 async function copyTreeDeterministically(source: string, destination: string): Promise<void> {
   await mkdir(destination, { recursive: true })
   const entries = await readdir(source, { withFileTypes: true })
-  entries.sort((a, b) => a.name.localeCompare(b.name, "en"))
+  entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
   for (const entry of entries) {
     const from = join(source, entry.name)
     const to = join(destination, entry.name)
@@ -47,7 +48,7 @@ async function createStage(stage: string): Promise<void> {
   for (const entry of [
     "src", "gui", "agents", "README.md", "README.ru.md", "CHANGELOG.md",
     "RELEASE.md", "COMPATIBILITY.md", "TROUBLESHOOTING.md",
-  ].sort((a, b) => a.localeCompare(b, "en"))) {
+  ].sort()) {
     const source = join(root, entry)
     const destination = join(stage, entry)
     if (entry === "src" || entry === "gui" || entry === "agents") {
@@ -93,7 +94,7 @@ const digest = createHash("sha256").update(tarball).digest("hex")
 
 // Re-pack the exact same staged tree into a fresh directory. This catches
 // nondeterministic npm pack output before an artifact is uploaded.
-const repeatOutput = await import("node:fs/promises").then(({ mkdtemp }) => mkdtemp(join(tmpdir(), "super-tools-pack-repeat-")))
+const repeatOutput = await mkdtemp(join(tmpdir(), "super-tools-pack-repeat-"))
 try {
   const repeated = pack(stage, repeatOutput)
   const repeatedBytes = await readFile(join(repeatOutput, repeated.filename))

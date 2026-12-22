@@ -25,7 +25,7 @@ if (manifest.dependencies?.["@opencode/plugin"] !== "2.6.6") {
 // change the standalone archive bytes between operating systems.
 async function copyFileDeterministically(source: string, destination: string): Promise<void> {
   const content = await readFile(source, "utf8")
-  await writeFile(destination, content.replace(/\\r\\n/g, "\\n").replace(/\\r/g, "\\n"), "utf8")
+  await writeFile(destination, content.replace(/\r\n/g, "\n").replace(/\r/g, "\n"), "utf8")
   await chmod(destination, 0o644)
 }
 

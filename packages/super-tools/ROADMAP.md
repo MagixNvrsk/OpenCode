@@ -48,7 +48,7 @@
 - [x] Test against the minimum supported and current stable OpenCode versions: both currently resolve to 2.6.6; CI asserts npm latest remains 2.6.6 and tests clean-profile activation on that host. If latest moves, CI fails closed until the compatibility matrix is updated.
 - [x] Add manual-only release automation: `release:prepare` updates the standalone version and dated changelog; the release workflow builds and uploads a reproducible tarball, and a separate explicitly requested publish job uses npm Trusted Publishing with provenance. Publication remains blocked while `private: true`.
 - [x] Keep pull-request CI read-only and non-publishing. The release workflow has no npm token; publication requires `publish=true`, a matching version tag, `private: false`, and the `npm-release` protected environment plus npm Trusted Publishing configuration.
-- [x] Add `CHANGELOG.md` and `RELEASE.md` with bilingual package docs, gated release steps, artifact retention, and npm deprecation/patch-release rollback guidance.
+- [x] Add `CHANGELOG.md` and `RELEASE.md` with gated release steps, artifact retention, and npm deprecation/patch-release rollback guidance; link them from the bilingual READMEs.
 
 **Exit criteria:** a tagged release can be reproduced by CI, published safely, and installed from npm on a clean environment.
 

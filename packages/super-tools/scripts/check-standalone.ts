@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { spawn, spawnSync } from "node:child_process"
-import { createServer } from "node:net"
+import { createConnection, createServer } from "node:net"
 
 const root = resolve(import.meta.dir, "..")
 const npmNameProbe = spawnSync("npm", ["view", "opencode-super-tools", "name", "repository", "--json"], { encoding: "utf8" })
@@ -313,6 +313,44 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
             resolvePromise()
           })
         })
+      }
+
+      if (process.platform === "win32") {
+        const listenerIsOpen = () => new Promise<boolean>((resolvePromise, reject) => {
+          const socket = createConnection({ host: "127.0.0.1", port })
+          let settled = false
+          const finish = (open: boolean) => {
+            if (settled) return
+            settled = true
+            socket.destroy()
+            resolvePromise(open)
+          }
+          socket.once("connect", () => finish(true))
+          socket.once("error", (error: NodeJS.ErrnoException) => {
+            if (error.code === "ECONNREFUSED") finish(false)
+            else {
+              if (settled) return
+              settled = true
+              socket.destroy()
+              reject(error)
+            }
+          })
+          socket.setTimeout(1000, () => finish(true))
+        })
+
+        const deadline = Date.now() + 10000
+        let listenerOpen = await listenerIsOpen()
+        while (listenerOpen && Date.now() < deadline) {
+          await new Promise((resolvePromise) => setTimeout(resolvePromise, 250))
+          listenerOpen = await listenerIsOpen()
+        }
+        if (listenerOpen) {
+          throw new Error([
+            `OpenCode server port ${port} is still accepting connections after Windows process-tree cleanup.`,
+            windowsKillError,
+            hostOutput,
+          ].filter(Boolean).join("\n"))
+        }
       }
     }
   }

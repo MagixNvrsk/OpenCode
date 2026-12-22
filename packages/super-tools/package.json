@@ -27,8 +27,7 @@
     "gui",
     "agents",
     "README.md",
-    "README.ru.md",
-    "tsconfig.json"
+    "README.ru.md"
   ],
   "scripts": {
     "typecheck": "bun check --no-script",

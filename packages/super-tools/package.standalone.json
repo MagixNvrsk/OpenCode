@@ -27,8 +27,7 @@
     "gui",
     "agents",
     "README.md",
-    "README.ru.md",
-    "tsconfig.json"
+    "README.ru.md"
   ],
   "exports": {
     ".": "./src/index.ts",

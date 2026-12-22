@@ -24,7 +24,7 @@ try {
   await mkdir(stage, { recursive: true })
   await mkdir(consumer, { recursive: true })
 
-  for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md", "tsconfig.json"]) {
+  for (const entry of ["src", "gui", "agents", "README.md", "README.ru.md"]) {
     await cp(join(root, entry), join(stage, entry), { recursive: true })
   }
 
@@ -75,7 +75,18 @@ console.log("Standalone server, TUI and RPC entry points loaded.")
 `)
 
   run("bun", ["run", "smoke.mjs"], consumer)
-  run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/tsconfig.json"], consumer)
+  await writeFile(join(consumer, "tsconfig.super-tools.json"), JSON.stringify({
+    extends: "@tsconfig/bun/tsconfig.json",
+    compilerOptions: {
+      types: ["bun"],
+      noEmit: true,
+      noUnusedLocals: true,
+      lib: ["ESNext", "DOM", "DOM.Iterable"],
+      noUncheckedIndexedAccess: false,
+    },
+    include: ["node_modules/@opencode/super-tools/src/**/*.ts"],
+  }, null, 2) + "\\n")
+  run("npx", ["tsc", "--noEmit", "-p", "tsconfig.super-tools.json"], consumer)
   run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/gui/tsconfig.json"], consumer)
 
   console.log("Clean npm install verified with @opencode/plugin@2.6.6; server, TUI, RPC and GUI types passed.")

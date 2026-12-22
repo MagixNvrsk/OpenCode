@@ -54,7 +54,8 @@
 
 ### Phase 4 — Public beta and stable release
 - [ ] Publish a versioned beta only after all previous exit criteria pass.
-- [ ] Validate installation instructions on Windows, macOS, and Linux.
+- [ ] Validate installation instructions on Windows, macOS, and Linux after a public beta is available.
+- [x] Document the future public package add/list/check/disable/remove commands in both READMEs; execution is intentionally deferred until publication is authorized.
 - [ ] Collect compatibility feedback and fix critical issues before stable.
 - [ ] Publish stable 1.0.0 only after complete-feature acceptance and clean-install verification.
 - [ ] Maintain a compatibility matrix and bilingual troubleshooting guide.
@@ -121,7 +122,8 @@
 
 ### Этап 4 — Публичная бета и стабильный релиз
 - [ ] Публиковать версионированную beta только после выполнения критериев предыдущих этапов.
-- [ ] Проверить инструкции установки на Windows, macOS и Linux.
+- [ ] Проверить инструкции установки на Windows, macOS и Linux после появления публичной beta.
+- [x] Добавить в оба README инструкции будущей установки, просмотра, проверки обновлений, отключения и удаления пакета; выполнить их можно будет только после разрешённой публикации.
 - [ ] Собрать отзывы о совместимости и устранить критические проблемы до stable.
 - [ ] Выпускать 1.0.0 только после приёмки полного набора функций и проверки чистой установки.
 - [ ] Поддерживать матрицу совместимости и двуязычное руководство по устранению неполадок.

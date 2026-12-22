@@ -36,7 +36,7 @@ if (packed.status !== 0) throw new Error([packed.stdout, packed.stderr].filter(B
 const result = JSON.parse(packed.stdout) as Array<{ filename: string; size: number; files: Array<{ path: string }> }>
 const artifact = result[0]
 if (!artifact?.filename) throw new Error("npm pack did not produce a standalone tarball.")
-const required = ["package.json", "src/index.ts", "src/tui.ts", "src/rpc.ts", "gui/plugin.toml", "gui/init.ts", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md"]
+const required = ["package.json", "src/index.ts", "src/tui.ts", "src/rpc.ts", "gui/plugin.toml", "gui/init.ts", "README.md", "README.ru.md", "CHANGELOG.md", "RELEASE.md", "COMPATIBILITY.md", "TROUBLESHOOTING.md"
 const paths = new Set(artifact.files.map((file) => file.path))
 const missing = required.filter((path) => !paths.has(path))
 if (missing.length) throw new Error(`Standalone tarball is missing required files: ${missing.join(", ")}`)

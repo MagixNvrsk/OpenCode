@@ -5,12 +5,17 @@ import { spawn, spawnSync } from "node:child_process"
 import { createServer } from "node:net"
 
 const root = resolve(import.meta.dir, "..")
-const npmNameProbe = spawnSync("npm", ["view", "opencode-super-tools", "name"], { encoding: "utf8" })
-const npmNameOutput = `${npmNameProbe.stdout ?? ""}\n${npmNameProbe.stderr ?? ""}`
+const npmNameProbe = spawnSync("npm", ["view", "opencode-super-tools", "name", "repository", "--json"], { encoding: "utf8" })
+const npmNameOutput = `${npmNameProbe.stdout ?? ""}\\n${npmNameProbe.stderr ?? ""}`
 if (npmNameProbe.status === 0) {
-  throw new Error(`Requested npm name opencode-super-tools is already registered: ${String(npmNameProbe.stdout).trim()}`)
+  const published = JSON.parse(npmNameProbe.stdout) as { name?: string; repository?: { url?: string } | string }
+  const repositoryUrl = typeof published.repository === "string" ? published.repository : published.repository?.url
+  if (published.name !== "opencode-super-tools" || !repositoryUrl?.includes("MagixNvrsk/OpenCode")) {
+    throw new Error(`Requested npm name is registered to a different project: ${JSON.stringify(published)}`)
+  }
+  console.log("npm package name is registered to this repository; existing releases are allowed.")
 } else if (/E404|404 Not Found/i.test(npmNameOutput)) {
-  console.log("npm registry has no public package record for opencode-super-tools (preliminary availability check; final check is required before release).")
+  console.log("npm registry has no public package record for opencode-super-tools; the name is available for the first release.")
 } else {
   throw new Error(`Could not verify npm name opencode-super-tools: ${npmNameOutput}`)
 }

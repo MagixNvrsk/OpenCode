@@ -318,7 +318,7 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
           })
         })
       }
-    }    }
+    }
   }
 
   console.log("Clean npm install verified with @opencode/plugin@2.6.6; server, TUI, RPC and GUI types passed.")

@@ -140,8 +140,12 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
 
   if (process.platform === "linux" || process.platform === "win32") {
     run("npm", ["install", "--no-audit", "--no-fund", "--no-save", "@opencode/cli@2.6.6"], consumer)
-    const opencode = join(consumer, "node_modules", "@opencode", "cli", "bin", "opencode.cjs")
-    const version = run(process.execPath, [opencode, "--version"], consumer).trim()
+    const opencode = process.platform === "win32"
+      ? join(consumer, "node_modules", "@opencode", "cli-windows-x64", "bin", "opencode.exe")
+      : join(consumer, "node_modules", "@opencode", "cli", "bin", "opencode.cjs")
+    const version = process.platform === "win32"
+      ? run(opencode, ["--version"], consumer).trim()
+      : run(process.execPath, [opencode, "--version"], consumer).trim()
     if (!version.includes("2.6.6")) throw new Error(`Expected OpenCode 2.6.6, received: ${version}`)
 
     const home = join(temp, "opencode-home")
@@ -163,7 +167,12 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
     await new Promise<void>((resolvePromise, reject) => portProbe.close((error) => error ? reject(error) : resolvePromise()))
 
     const password = "super-tools-clean-profile"
-    const host = spawn(process.execPath, [opencode, "--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)], {
+    const host = spawn(
+      process.platform === "win32" ? opencode : process.execPath,
+      process.platform === "win32"
+        ? ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)]
+        : [opencode, "--print-logs", "serve", "--hostname", "127.0.0.1", "--port", String(port)],
+      {
       cwd: consumer,
       env: {
         ...process.env,
@@ -179,7 +188,8 @@ console.log("Standalone server, TUI setup, RPC and command registration loaded."
         OPENCODE_LOG_LEVEL: "DEBUG",
       },
       stdio: ["ignore", "pipe", "pipe"],
-    })
+      },
+    )
     let hostOutput = ""
     host.stdout.on("data", (chunk) => { hostOutput += String(chunk) })
     host.stderr.on("data", (chunk) => { hostOutput += String(chunk) })

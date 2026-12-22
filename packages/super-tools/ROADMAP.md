@@ -13,16 +13,20 @@
 - [x] Confirm the current server entry point uses Plugin.define and OpenCode's plugin context.
 - [x] Identify the current workspace-only package boundary: @opencode/super-tools is private and depends on @opencode/plugin via workspace:*.
 - [x] Identify the GUI integration as a separately registered built-in GUI plugin in packages/gui-plugins.
-- [ ] Map every runtime import to a published package, a bundled module, or an explicitly supported host API.
+- [x] Confirm a TUI plugin entry point already exists at packages/super-tools/src/tui.ts.
+- [x] Replace the server/TUI package's direct workspace:* SDK dependency with the published @opencode/plugin 2.2.7 dependency; keep the package private until the full artifact is independently installable.
+- [x] Confirm current public docs describe a package-level ./tui entry and an experimental ./gui-experimental manifest entry.
+- [ ] Map every transitive runtime import to a published package, a bundled module, or an explicitly supported host API.
 - [ ] Verify the minimum OpenCode host version and public plugin API contract against a clean stable installation.
-- [ ] Document GUI/TUI extension-point constraints and decide the supported external integration strategy.
+- [ ] Port the built-in legacy GUI implementation to the current Psychoscript GUI plugin format (plugin.toml + entry module); legacy Electron/@opencode/plugin/gui bundles are not a valid external GUI deliverable.
+- [ ] Verify server, TUI, and GUI loading together from one npm package on a clean stable installation.
 
 **Exit criteria:** dependency and extension-point matrix is reviewed; no private workspace import is assumed to exist for external users.
 
 ### Phase 1 — Standalone package boundary
 - [ ] Define the public package name (opencode-super-tools, subject to npm availability and naming review), package versioning, license, repository metadata, and supported OpenCode version range.
 - [ ] Remove private: true only when the package is independently buildable and installable.
-- [ ] Replace workspace:* runtime dependencies with published compatible dependencies or bundle the required runtime code.
+- [x] Replace the direct workspace:* SDK dependency with published @opencode/plugin 2.2.7; [ ] resolve and validate all transitive runtime dependencies and any remaining workspace-only imports.
 - [ ] Keep server orchestration, storage, recovery, permissions, and worktree behavior intact.
 - [ ] Provide stable package exports and a plugin entry point that the host can load directly.
 - [ ] Add package build, pack, and clean-install smoke tests.
@@ -30,7 +34,7 @@
 **Exit criteria:** npm pack produces a self-contained installable artifact; installation and activation work in a clean OpenCode profile without this monorepo.
 
 ### Phase 2 — Complete user-facing integrations
-- [ ] Deliver team management in Desktop GUI through a supported external GUI extension mechanism, or document and implement the closest supported host-native alternative.
+- [ ] Migrate team management from the built-in legacy GUI plugin to the supported external GUI plugin format (./gui-experimental, plugin.toml, Psychoscript entry module); validate its experimental contract against the selected host version.
 - [ ] Deliver TUI commands and shortcuts through a supported external TUI extension mechanism; preserve shortcut conflict behavior.
 - [ ] Keep GUI/TUI features aligned with the same server RPC contract.
 - [ ] Include English and Russian UI strings and documentation.
@@ -75,16 +79,20 @@
 - [x] Подтверждено, что серверная точка входа использует Plugin.define и контекст плагина OpenCode.
 - [x] Зафиксирована текущая зависимость от workspace: @opencode/super-tools закрыт для публикации (private) и зависит от @opencode/plugin через workspace:*.
 - [x] GUI-интеграция сейчас регистрируется отдельно как встроенный GUI-плагин в packages/gui-plugins.
-- [ ] Составить карту всех runtime-импортов: опубликованный пакет, включённый в сборку модуль или явно поддерживаемый API хоста.
+- [x] Подтверждено, что точка входа TUI уже существует в packages/super-tools/src/tui.ts.
+- [x] Прямая workspace-зависимость серверного/TUI-пакета заменена на опубликованный @opencode/plugin 2.2.7; сам пакет пока остаётся private до полной независимой упаковки.
+- [x] В актуальной публичной документации подтверждены отдельная точка входа ./tui и экспериментальная точка ./gui-experimental с манифестом.
+- [ ] Составить карту всех транзитивных runtime-импортов: опубликованный пакет, включённый в сборку модуль или явно поддерживаемый API хоста.
 - [ ] Проверить минимальную версию OpenCode и публичный контракт API плагинов на чистой стабильной установке.
-- [ ] Зафиксировать ограничения точек расширения GUI/TUI и выбрать поддерживаемую стратегию внешней интеграции.
+- [ ] Перенести встроенный legacy GUI на актуальный формат Psychoscript GUI-плагина (plugin.toml + entry module); старые Electron/@opencode/plugin/gui bundles не подходят для внешнего GUI-релиза.
+- [ ] Проверить совместную загрузку server, TUI и GUI из одного npm-пакета на чистой стабильной установке.
 
 **Критерий завершения:** проверена матрица зависимостей и точек расширения; внешняя установка не предполагает наличие приватных workspace-пакетов.
 
 ### Этап 1 — Выделение самостоятельного пакета
 - [ ] Утвердить публичное имя пакета (opencode-super-tools, после проверки доступности в npm и имени), версионирование, лицензию, метаданные репозитория и диапазон поддерживаемых версий OpenCode.
 - [ ] Убирать private: true только после того, как пакет собирается и устанавливается независимо.
-- [ ] Заменить runtime-зависимости workspace:* опубликованными совместимыми пакетами либо включить необходимые модули в сборку.
+- [x] Заменить прямую workspace-зависимость SDK на опубликованный @opencode/plugin 2.2.7; [ ] разрешить и проверить все транзитивные runtime-зависимости и оставшиеся workspace-only импорты.
 - [ ] Сохранить серверную оркестрацию, хранение состояния, восстановление, ограничения прав и работу с Worktree.
 - [ ] Подготовить стабильные exports и точку входа, которую хост может загружать напрямую.
 - [ ] Добавить сборку, упаковку и smoke-тест установки в чистое окружение.
@@ -92,7 +100,7 @@
 **Критерий завершения:** npm pack создаёт самодостаточный устанавливаемый артефакт; установка и активация работают в чистом профиле OpenCode без монорепозитория.
 
 ### Этап 2 — Полноценные пользовательские интеграции
-- [ ] Реализовать управление командами в Desktop GUI через поддерживаемый механизм внешних GUI-расширений либо внедрить ближайшую поддерживаемую нативную альтернативу.
+- [ ] Перенести управление командами из встроенного legacy GUI в поддерживаемый формат внешнего GUI-плагина (./gui-experimental, plugin.toml, Psychoscript entry module); проверить экспериментальный контракт на выбранной версии хоста.
 - [ ] Реализовать команды и сочетания клавиш TUI через поддерживаемый механизм внешних TUI-расширений; сохранить защиту от конфликтов горячих клавиш.
 - [ ] Синхронизировать GUI/TUI с единым серверным RPC-контрактом.
 - [ ] Включить русские и английские строки интерфейса и документацию.

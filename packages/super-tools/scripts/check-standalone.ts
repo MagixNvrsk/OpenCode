@@ -1,7 +1,8 @@
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
+import { createServer } from "node:net"
 
 const root = resolve(import.meta.dir, "..")
 const temp = await mkdtemp(join(tmpdir(), "opencode-super-tools-"))
@@ -88,6 +89,91 @@ console.log("Standalone server, TUI and RPC entry points loaded.")
   }, null, 2) + "\n")
   run("npx", ["tsc", "--noEmit", "-p", "tsconfig.super-tools.json"], consumer)
   run("npx", ["tsc", "--noEmit", "-p", "node_modules/@opencode/super-tools/gui/tsconfig.json"], consumer)
+
+  if (process.platform === "linux") {
+    run("npm", ["install", "--no-audit", "--no-fund", "--no-save", "@opencode/cli@2.6.6"], consumer)
+    const opencode = join(consumer, "node_modules", ".bin", "opencode")
+    const version = run(opencode, ["--version"], consumer).trim()
+    if (!version.includes("2.6.6")) throw new Error(`Expected OpenCode 2.6.6, received: ${version}`)
+
+    const home = join(temp, "opencode-home")
+    const configDir = join(home, ".config", "opencode")
+    await mkdir(configDir, { recursive: true })
+    await writeFile(join(configDir, "opencode.json"), JSON.stringify({
+      $schema: "https://opencode.ai/config.json",
+      plugins: [installed],
+    }, null, 2) + "\\n")
+
+    const portProbe = createServer()
+    await new Promise<void>((resolvePromise, reject) => {
+      portProbe.once("error", reject)
+      portProbe.listen(0, "127.0.0.1", resolvePromise)
+    })
+    const address = portProbe.address()
+    if (!address || typeof address === "string") throw new Error("Could not allocate an OpenCode test port.")
+    const port = address.port
+    await new Promise<void>((resolvePromise, reject) => portProbe.close((error) => error ? reject(error) : resolvePromise()))
+
+    const password = "super-tools-clean-profile"
+    const host = spawn(opencode, ["serve", "--hostname", "127.0.0.1", "--port", String(port)], {
+      cwd: consumer,
+      env: {
+        ...process.env,
+        HOME: home,
+        XDG_CONFIG_HOME: join(home, ".config"),
+        XDG_DATA_HOME: join(home, ".local", "share"),
+        XDG_CACHE_HOME: join(home, ".cache"),
+        OPENCODE_PASSWORD: password,
+        OPENCODE_LOG_LEVEL: "DEBUG",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    let hostOutput = ""
+    host.stdout.on("data", (chunk) => { hostOutput += String(chunk) })
+    host.stderr.on("data", (chunk) => { hostOutput += String(chunk) })
+
+    const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`
+    const request = async (path: string) => fetch(`http://127.0.0.1:${port}${path}`, {
+      headers: { authorization },
+      signal: AbortSignal.timeout(3000),
+    })
+    try {
+      let ready = false
+      const deadline = Date.now() + 60000
+      while (Date.now() < deadline) {
+        if (host.exitCode !== null) throw new Error(`OpenCode exited before becoming ready (code ${host.exitCode}).\\n${hostOutput}`)
+        try {
+          const response = await request("/api/info")
+          if (response.ok) { ready = true; break }
+        } catch {}
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, 500))
+      }
+      if (!ready) throw new Error(`OpenCode 2.6.6 did not become ready.\\n${hostOutput}`)
+
+      const pluginsResponse = await request("/api/plugin")
+      if (!pluginsResponse.ok) throw new Error(`OpenCode plugin API returned HTTP ${pluginsResponse.status}.\\n${hostOutput}`)
+      const plugins = await pluginsResponse.json()
+      if (!JSON.stringify(plugins).includes('"super-tools"')) {
+        throw new Error(`OpenCode 2.6.6 did not activate the Super Tools server plugin: ${JSON.stringify(plugins)}\\n${hostOutput}`)
+      }
+
+      const guiResponse = await request("/api/plugin/gui?id=super-tools&include=files")
+      if (!guiResponse.ok) throw new Error(`OpenCode GUI plugin API returned HTTP ${guiResponse.status}.\\n${hostOutput}`)
+      const gui = await guiResponse.json()
+      const guiPayload = JSON.stringify(gui)
+      if (!guiPayload.includes('"contract":"1.22"') || !guiPayload.includes("init.ts") || !guiPayload.includes("team.create")) {
+        throw new Error(`OpenCode did not activate and expose the Super Tools GUI manifest and entry source: ${guiPayload.slice(0, 4000)}`)
+      }
+      console.log("OpenCode 2.6.6 clean-profile activation passed: server plugin and GUI manifest/source are active.")
+    } finally {
+      host.kill("SIGTERM")
+      await new Promise<void>((resolvePromise) => {
+        if (host.exitCode !== null) return resolvePromise()
+        host.once("exit", () => resolvePromise())
+        setTimeout(() => { host.kill("SIGKILL"); resolvePromise() }, 5000)
+      })
+    }
+  }
 
   console.log("Clean npm install verified with @opencode/plugin@2.6.6; server, TUI, RPC and GUI types passed.")
 } finally {

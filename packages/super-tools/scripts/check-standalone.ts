@@ -5,6 +5,16 @@ import { spawn, spawnSync } from "node:child_process"
 import { createServer } from "node:net"
 
 const root = resolve(import.meta.dir, "..")
+const npmNameProbe = spawnSync("npm", ["view", "opencode-super-tools", "name"], { encoding: "utf8" })
+const npmNameOutput = `${npmNameProbe.stdout ?? ""}\n${npmNameProbe.stderr ?? ""}`
+if (npmNameProbe.status === 0) {
+  console.log(`npm name opencode-super-tools is already registered: ${String(npmNameProbe.stdout).trim()}`)
+} else if (/E404|404 Not Found/i.test(npmNameOutput)) {
+  console.log("npm registry has no public package record for opencode-super-tools (preliminary availability check; final check is required before release).")
+} else {
+  throw new Error(`Could not verify npm name opencode-super-tools: ${npmNameOutput}`)
+}
+
 const temp = await mkdtemp(join(tmpdir(), "opencode-super-tools-"))
 const stage = join(temp, "package")
 const consumer = join(temp, "consumer")
